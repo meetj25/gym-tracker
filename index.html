@@ -1316,7 +1316,7 @@ const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
 const APP_VERSION = "1.3.0";
-const WHATS_NEW = ["Food in one tap: 150 vegetarian foods (fruits, dal, roti, paneer, snacks, sweets…) with protein and calories. Search or pick a group, tap +.", "\"Your usual\" foods, \"Same as yesterday\", and \"Save as a meal\" for one-tap breakfasts.", "Calories today, next to protein, with an estimate of what you need for your goal.", "Sleep: the coach now reads your ready-check answers and tells you when poor sleep is holding you back."];
+const WHATS_NEW = ["Food in one tap: 150 vegetarian foods (fruits, dal, roti, paneer, snacks, sweets…) with protein and calories. Search or pick a group, tap +.", "Any amount: tap a food's name and say how many: 4 almonds, 2 bowls of dal, 45 g peanuts. Tap a logged food to change it.", "\"Your usual\" foods, \"Same as yesterday\", and \"Save as a meal\" for one-tap breakfasts.", "Calories today, next to protein, with an estimate of what you need for your goal.", "Sleep: the coach now reads your ready-check answers and tells you when poor sleep is holding you back."];
 const WHATS_NEW_120 = ["Ready check: three taps before your first set. On a rough day the coach makes today lighter.", "Warm-up sets are shown for your first big lift.", "Weekly check-in on Sunday: two questions and a summary to send your trainer on WhatsApp.", "Cardio: log speed, incline and distance; the coach builds your time, then incline or speed.", "Pick your goal (Profile): the coach reads your weigh-ins and tells you when to eat a bit more or less.", "Rest alert on the lock screen (Profile, after a one-time Supabase setup).", "No more zooming when you tap twice quickly. Two-finger pinch still zooms."];
 const WHATS_NEW_110 = ["The coach moves you up faster: one more rep on every set when the last session went well.", "Stuck on an exercise for weeks? The coach now suggests a swap, shown as \"Swap suggested\" in that day.", "Workout time is accurate, and a workout left open offers to finish at your last set.", "Tap \"Last time\" during a workout to see every past session of that exercise.", "Setup notes: save your seat, pin or grip for each exercise.", "Dumbbell − / + jump straight to the next dumbbell.", "Change the order of your days: Workout, then Reorder days."];
 function seenVersion(){ try{ return localStorage.getItem("gym_seen_version"); }catch(e){ return APP_VERSION; } }
@@ -3048,12 +3048,41 @@ function usualFoods(n=8){ const cnt={}, last={}; Object.entries(S.nutrition||{})
 /* an estimate of what you burn a day (Mifflin-St Jeor x 1.55 for 5 to 6 sessions a week), adjusted for the goal */
 function kcalNeed(){ const p=profile(), bw=bodyWeight(), h=Number(p.height)||175, a=Number(p.age)||30, male=!/female/i.test(p.sex||""); const bmr=10*bw+6.25*h-5*a+(male?5:-161);
   const tdee=bmr*(trainingDays()>=5?1.55:trainingDays()>=3?1.45:1.35), g=goalType(); return Math.round((tdee+(g==="build"?250:g==="lose"?-400:0))/50)*50; }
-function logFood(fid, mult){ const f=foodById(fid); if(!f) return; mult=Number(mult)||1; const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now(); while(day.some(x=>x.id===id)) id++;
-  day.push({ id, fid, food:f[2], qty:(mult!==1?`${mult} × `:"")+f[3], protein:r1(f[4]*mult), kcal:Math.round(f[5]*mult) }); save(); renderPreserve(); toast(`Added ${f[2]} (${r1(f[4]*mult)} g protein)`); }
-function foodSheet(fid){ const f=foodById(fid); if(!f) return; sheetKey("food"+fid,()=>foodSheet(fid));
-  modal(`<h2>${esc(f[2])}</h2><p class="small" style="margin:6px 0 14px">${esc(f[3])}: about ${f[4]} g protein, ${f[5]} kcal.</p>
-  <div class="grid3">${[0.5,1,1.5,2,3,4].map(m=>`<button class="btn" onclick="closeModal();logFood('${fid}',${m})">${m===0.5?"½":m} × <span class="muted small">${r1(f[4]*m)} g</span></button>`).join("")}</div>
-  ${f[1]==="mine"?`<button class="btn ghost block sm danger" style="margin-top:12px" onclick="delMyFood('${fid}')">Remove from my foods</button>`:""}`); }
+/* [FOOD-2] amounts in each food's own unit: "10" almonds -> count almonds, "1 bowl (200 g)" -> bowls, "30 g" -> grams.
+   The list values are for the standard portion; any amount is worked out from it. */
+function foodUnit(f){ const s=String(f[3]||"").trim(), m=/^(\d+(?:\.\d+)?)\s*(.*)$/.exec(s), base=m?Number(m[1]):1;
+  let u=(m?m[2]:s).replace(/\(.*?\)/g,"").replace(/\+.*$/,"").trim().toLowerCase().split(/\s+/)[0]||""; if(/^(medium|whole|large|small)$/.test(u)) u="";
+  const word=u||String(f[2]).replace(/\(.*?\)/g,"").replace(/,.*$/,"").trim().toLowerCase();
+  const kind=/^(g|ml)$/.test(u)?"mass":(!u||/^(pieces?|slices?|eggs?)$/.test(u))?"count":"portion";
+  return { base, unit:u, word, kind, step: kind==="mass"?(base>=100?25:5):kind==="count"?1:0.5 }; }
+const fmtAmt = q => { const w=Math.floor(q), h=Math.abs(q-w-0.5)<1e-9; return h?(w?w+"½":"½"):String(Math.round(q*100)/100); };
+function amtText(f, q){ const u=foodUnit(f); if(u.kind==="mass") return `${fmtAmt(q)} ${u.unit}`;
+  if(!u.unit) return /s$/.test(u.word)?`${fmtAmt(q)} ${u.word}`:`${fmtAmt(q)} × ${u.word}`;   /* "10 almonds", "2 × banana" */
+  const pl=q>1?(/(sh|ch|x|ss)$/.test(u.unit)?"es":/(s|tbsp|tsp)$/.test(u.unit)?"":"s"):"";
+  const size=(String(f[3]).match(/\((\d[^)]*)\)/)||[])[1]; return `${fmtAmt(q)} ${u.unit}${pl}${size&&u.kind==="portion"?` (${size}${q>1?" each":""})`:""}`; }
+function foodEntry(f, q, id){ const mult=q/foodUnit(f).base; return { id, fid:f[0], food:f[2], qty:amtText(f,q), n:q, protein:r1(f[4]*mult), kcal:Math.round(f[5]*mult) }; }
+function logFood(fid, mult){ const f=foodById(fid); if(!f) return; logFoodQty(fid, foodUnit(f).base*(Number(mult)||1)); }
+function logFoodQty(fid, q){ const f=foodById(fid); if(!f||!(q>0)) return; const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now(); while(day.some(x=>x.id===id)) id++;
+  const e=foodEntry(f,q,id); day.push(e); save(); renderPreserve(); toast(`Added ${e.qty} ${f[2].toLowerCase()} (${e.protein} g protein)`); }
+/* the amount sheet: a stepper in the food's own unit, quick amounts, and the protein and calories for that amount.
+   With i it changes an entry already logged today. */
+function foodSheet(fid, i){ const f=foodById(fid); if(!f) return; const u=foodUnit(f), entry=i!=null?(S.nutrition[today()]||[])[i]:null; sheetKey("food"+fid+(i??""),()=>foodSheet(fid,i));
+  const cur=entry?(entry.n ?? u.base):u.base, label=u.kind==="mass"?"grams":u.unit?u.unit+(u.kind==="portion"?"s":""):u.word;
+  const quick=u.kind==="count"?[1,2,3,4,5,6,8,10,12,15,20].filter(n=>n<=Math.max(4,u.base*2)):[0.5,1,1.5,2,3].map(m=>u.kind==="mass"?Math.round(u.base*m/5)*5:u.base*m);
+  modal(`<h2>${esc(f[2])}</h2><p class="small muted" style="margin:6px 0 14px">Standard portion: ${esc(f[3])} = ${f[4]} g protein, ${f[5]} kcal</p>
+  <div class="field"><label>How ${u.kind==="mass"?"much":"many"}? (${esc(label)})</label><div class="stepper"><button type="button" aria-label="decrease" onclick="fdBump(-1,${u.step})">−</button><input id="fdQty" type="number" min="0" step="${u.step}" inputmode="decimal" value="${cur}" onfocus="selAll(this)" onmouseup="selKeep(this,event)" oninput="fdPreview('${fid}')"><button type="button" aria-label="increase" onclick="fdBump(1,${u.step})">+</button></div></div>
+  <div class="row wrap" style="gap:6px;margin:-4px 0 12px">${[...new Set(quick)].filter(n=>n>0).map(n=>`<button type="button" class="chip" onclick="document.getElementById('fdQty').value=${n};fdPreview('${fid}')">${fmtAmt(n)}</button>`).join("")}</div>
+  <div class="note teal" id="fdPrev" style="margin-bottom:12px"></div>
+  <button class="btn primary block" onclick="fdSave('${fid}',${i??"null"})">${entry?"Save":"Add to today"}</button>
+  ${entry?`<button class="btn ghost block sm danger" style="margin-top:8px" onclick="closeModal();delFood(${i})">Remove from today</button>`:""}
+  ${!entry&&f[1]==="mine"?`<button class="btn ghost block sm danger" style="margin-top:12px" onclick="delMyFood('${fid}')">Remove from my foods</button>`:""}`); fdPreview(fid); }
+function fdQty(){ return Number(document.getElementById("fdQty")?.value)||0; }
+function fdBump(dir, st){ const el=document.getElementById("fdQty"); if(!el) return; el.value=Math.max(0, Math.round(((Number(el.value)||0)+dir*st)/st)*st); el.dispatchEvent(new Event("input")); }
+function fdPreview(fid){ const f=foodById(fid), el=document.getElementById("fdPrev"); if(!f||!el) return; const q=fdQty();
+  el.innerHTML=q>0?(()=>{ const e=foodEntry(f,q,0); return `<b>${esc(e.qty)}</b> = <b>${e.protein} g</b> protein, ${e.kcal} kcal`; })():"Enter an amount"; }
+function fdSave(fid, i){ const f=foodById(fid), q=fdQty(); if(!f) return; if(!(q>0)){ toast("Enter an amount"); return; } closeModal();
+  if(i==null){ logFoodQty(fid,q); return; } const day=S.nutrition[today()]||[], old=day[i]; if(!old) return; day[i]={...old,...foodEntry(f,q,old.id)}; save(); renderPreserve(); toast(`Changed to ${day[i].qty}`); }
+function foodEdit(i){ const x=(S.nutrition[today()]||[])[i]; if(x&&x.fid&&foodById(x.fid)) foodSheet(x.fid,i); }
 function foodRow(f){ return `<div class="foodrow"><button type="button" class="fr-main" onclick="foodSheet('${f[0]}')"><span class="fr-n">${esc(f[2])}</span><span class="muted small">${esc(f[3])} · ${f[4]} g · ${f[5]} kcal</span></button><button type="button" class="btn sm fr-add" aria-label="Add ${esc(f[2])}" onclick="logFood('${f[0]}',1)">+</button></div>`; }
 let FOOD_Q="", FOOD_G="";
 function foodResults(){ const q=FOOD_Q.trim().toLowerCase(); let list=foodList();
@@ -3080,7 +3109,7 @@ function vNutrition(){
    <p class="small muted" style="margin-top:6px">Coach: about ${ps.t} g protein a day at ${ps.bw} kg${ps.avg!=null?`; 7-day average ${ps.avg} g over ${ps.days} logged day${ps.days===1?"":"s"}`:""}.${Math.abs(t-ps.t)/ps.t>0.1?` <a href="#" onclick="coachSetProtein(${ps.t});return false" style="color:inherit">Use ${ps.t} g</a>`:""}</p></div>
   ${!items.length&&yItems.length?`<button class="btn block" style="margin-bottom:12px" onclick="copyYesterday()">Same as yesterday (${yItems.length} item${yItems.length===1?"":"s"}, ${Math.round(yItems.reduce((n,x)=>n+Number(x.protein||0),0))} g protein)</button>`:""}
   ${meals.length?`<div class="card"><h3 style="margin-bottom:8px">My meals</h3><div class="row wrap" style="gap:8px">${meals.map(m=>`<span class="mealchip"><button type="button" class="chip on" onclick="logMeal('${m.id}')">+ ${esc(m.n)}</button><button type="button" class="chip" aria-label="Delete ${esc(m.n)}" onclick="delMeal('${m.id}')">✕</button></span>`).join("")}</div></div>`:""}
-  ${usual.length?`<div class="card"><h3 style="margin-bottom:4px">Your usual</h3><div class="muted small" style="margin-bottom:6px">One tap adds one portion. Tap the name for ½, 2, 3…</div>${usual.map(foodRow).join("")}</div>`:""}
+  ${usual.length?`<div class="card"><h3 style="margin-bottom:4px">Your usual</h3><div class="muted small" style="margin-bottom:6px">+ adds one portion. Tap the name to choose how many (e.g. 4 almonds, 2 bowls).</div>${usual.map(foodRow).join("")}</div>`:""}
   <div class="card"><h3 style="margin-bottom:8px">Add food</h3>
    <input id="foodQ" type="search" placeholder="Search: dal, banana, paneer…" value="${esc(FOOD_Q)}" oninput="foodSearch(this.value)" autocomplete="off">
    <div class="row wrap" id="foodChips" style="gap:6px;margin:10px 0 4px">${Object.entries(FOOD_GROUPS).filter(([g])=>g!=="egg"||eatsEggs()).concat((S.myFoods||[]).length?[["mine","My foods"]]:[]).map(([g,l])=>`<button type="button" class="chip ${FOOD_G===g?"on":""}" data-g="${g}" onclick="foodGroup('${g}')">${l}</button>`).join("")}</div>
@@ -3091,7 +3120,7 @@ function vNutrition(){
     <label class="row" style="gap:8px;margin:4px 0 12px"><input type="checkbox" id="fSave" style="width:auto" ${FOOD_OWN.keep?"checked":""} onchange="FOOD_OWN.keep=this.checked"> <span class="small">Keep it in my foods for next time</span></label>
     <button class="btn primary block" onclick="addFood()">Add to today</button></div></details>
    <div class="muted small" style="margin-top:10px">Values are estimates for a typical home portion. Recipes, oil and brands vary, so treat totals as a guide.</div></div>
-  ${items.length?`<div class="card"><div class="row between" style="margin-bottom:6px"><h3>Logged today</h3><button class="btn sm ghost" onclick="mealSheet()">Save as a meal</button></div>${items.map((x,i)=>`<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><div>${esc(x.food)}</div><div class="muted small">${esc(x.qty)}${x.kcal?` · ${x.kcal} kcal`:""}</div></div><div class="row"><b>${r1(x.protein)} g</b><button class="btn sm ghost" aria-label="Remove" onclick="delFood(${i})">✕</button></div></div>`).join("")}</div>`:""}
+  ${items.length?`<div class="card"><div class="row between" style="margin-bottom:6px"><h3>Logged today</h3><button class="btn sm ghost" onclick="mealSheet()">Save as a meal</button></div>${items.map((x,i)=>`<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line)"><div style="min-width:0;${x.fid&&foodById(x.fid)?"cursor:pointer":""}" ${x.fid&&foodById(x.fid)?`onclick="foodEdit(${i})"`:""}><div>${esc(x.food)}</div><div class="muted small">${esc(x.qty)}${x.kcal?` · ${x.kcal} kcal`:""}${x.fid&&foodById(x.fid)?` · <span style="text-decoration:underline">change</span>`:""}</div></div><div class="row"><b>${r1(x.protein)} g</b><button class="btn sm ghost" aria-label="Remove" onclick="delFood(${i})">✕</button></div></div>`).join("")}</div>`:""}
   <div class="sec"><h2>Before the gym (60 to 90 minutes)</h2></div>
   <div class="card"><ul class="plain"><li>Banana with a glass of milk</li><li>Banana with a bowl of curd</li><li>A light meal such as 1 or 2 roti with vegetables</li></ul><p class="small" style="margin-top:10px">Carbohydrates give you the energy for the session. Keep it light so you are not training on a full stomach.</p></div>
   <div class="sec"><h2>Recovery</h2></div>
