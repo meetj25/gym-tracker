@@ -679,6 +679,12 @@ button.calc::after{content:"";position:absolute;inset:-2px}
 .setuprow{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:var(--bg3);color:var(--ink3);font-size:15px}
 .setuprow.has{color:var(--ink)}
 .warmup{border-left:4px solid var(--amber)}
+.foodrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.foodrow .fr-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;padding:0;color:var(--ink);gap:2px}
+.foodrow .fr-n{font-weight:600}
+.foodrow .fr-add{flex:0 0 44px;width:44px;min-height:40px;font-size:22px;padding:0}
+#foodChips .chip.on,.mealchip .chip.on{background:var(--lime-soft);color:var(--lime-soft-ink)}
+.mealchip{display:inline-flex;gap:2px}
 /* no zoom on a double tap (quick taps on − / + or Complete set); two-finger pinch zoom still works */
 html,body,*{touch-action:manipulation}
 .cdet summary{cursor:pointer;color:var(--ink3);font-size:14px;margin-top:6px}
@@ -1046,6 +1052,51 @@ const FOODS = [ // approximate protein per typical serving. Brands and portions 
  {n:"Dal, 1 bowl cooked (200 g)", p:9},{n:"Chana / chickpeas, 1 bowl cooked", p:12},{n:"Rajma / beans, 1 bowl cooked", p:11},{n:"Tofu, 100 g", p:10},
  {n:"Soy chunks, 50 g dry", p:26},{n:"Peanuts, 30 g", p:8},{n:"Roti, 1", p:3},{n:"Rice, 1 cup cooked", p:4},{n:"Whey protein, 1 scoop", p:24},{n:"Egg, 1 (if you eat eggs)", p:6}
 ];
+/* [FOOD-1] quick-add list: [id, group, name, portion, protein g, kcal]. Approximate values per typical Indian home portion
+   (IFCT 2017 / USDA). Recipes, oil and brands vary, so totals are a guide. Ids never change (your "usual" foods count by id). */
+const FOOD_GROUPS = { fruit:"Fruits", dairy:"Milk & curd", grain:"Roti & rice", bfast:"Breakfast", dal:"Dal & beans", paneer:"Paneer & soy", sabzi:"Sabzi & salad", nuts:"Nuts & seeds", snack:"Snacks", drink:"Drinks", sweet:"Sweets", meal:"Meals", egg:"Eggs" };
+const FOOD_DB = [
+ ["banana","fruit","Banana","1 medium",1.3,105],["apple","fruit","Apple","1 medium",0.5,95],["orange","fruit","Orange","1 medium",1.2,62],["mosambi","fruit","Sweet lime (mosambi)","1 medium",0.8,43],
+ ["mango","fruit","Mango","1 cup sliced",1.4,99],["papaya","fruit","Papaya","1 cup",0.7,62],["guava","fruit","Guava (amrood)","1 medium",1.4,37],["grapes","fruit","Grapes","1 cup",1.1,104],
+ ["watermelon","fruit","Watermelon","2 cups",1.8,90],["muskmelon","fruit","Muskmelon","1 cup",1.3,60],["pomegranate","fruit","Pomegranate (anar)","1 cup seeds",2.9,144],["chikoo","fruit","Chikoo (sapota)","1",0.4,83],
+ ["pineapple","fruit","Pineapple","1 cup",0.9,82],["pear","fruit","Pear","1 medium",0.6,100],["kiwi","fruit","Kiwi","1",0.8,42],["strawberry","fruit","Strawberries","1 cup",1,49],
+ ["jamun","fruit","Jamun","1 cup",1,84],["sitaphal","fruit","Custard apple (sitaphal)","1",2,94],["lychee","fruit","Lychee","10",0.8,66],["fruitsalad","fruit","Fruit salad","1 bowl",1.5,110],
+ ["dates","fruit","Dates (khajur)","3",0.6,70],["raisins","fruit","Raisins (kishmish)","2 tbsp",0.6,60],["anjeer","fruit","Dried figs (anjeer)","2",0.6,50],
+ ["milk","dairy","Milk, toned","1 glass (250 ml)",8,150],["milkfull","dairy","Milk, full cream","1 glass (250 ml)",8,200],["milkskim","dairy","Milk, skimmed","1 glass (250 ml)",8.5,90],
+ ["curd","dairy","Curd / dahi","1 bowl (200 g)",7,120],["greekyog","dairy","Greek yoghurt","1 cup (170 g)",17,100],["chaas","dairy","Buttermilk (chaas)","1 glass",3,40],["lassi","dairy","Lassi, sweet","1 glass",7,210],
+ ["raita","dairy","Raita","1 bowl",5,100],["cheese","dairy","Cheese slice","1",4,70],["ghee","dairy","Ghee","1 tsp",0,45],["butter","dairy","Butter","1 tsp",0,36],["soymilk","dairy","Soy milk","1 glass (250 ml)",7,100],
+ ["roti","grain","Roti / chapati","1 medium",3,90],["phulka","grain","Phulka (no ghee)","1",2.5,70],["paratha","grain","Paratha, plain","1",4,190],["alooparatha","grain","Aloo paratha","1",5,280],["paneerparatha","grain","Paneer paratha","1",10,300],
+ ["thepla","grain","Thepla","1",3,120],["bajra","grain","Bajra roti","1",3,110],["jowar","grain","Jowar roti","1",3,100],["rice","grain","Rice, cooked","1 cup",4,205],["brownrice","grain","Brown rice, cooked","1 cup",5,215],
+ ["jeerarice","grain","Jeera rice","1 cup",4,250],["pulao","grain","Veg pulao","1 cup",5,250],["biryani","grain","Veg biryani","1 plate",8,400],["khichdi","grain","Khichdi","1 bowl",8,260],["curdrice","grain","Curd rice","1 bowl",7,250],
+ ["breadw","grain","Bread, white","1 slice",2,70],["breadb","grain","Bread, brown","1 slice",3,70],["quinoa","grain","Quinoa, cooked","1 cup",8,222],["pasta","grain","Pasta, veg","1 plate",9,350],["noodles","grain","Instant noodles","1 pack (70 g)",6,310],
+ ["poha","bfast","Poha","1 plate",4,250],["upma","bfast","Upma","1 plate",5,250],["idli","bfast","Idli","2",4,116],["dosa","bfast","Dosa, plain","1",3,170],["masaladosa","bfast","Masala dosa","1",6,350],
+ ["uttapam","bfast","Uttapam","1",5,200],["sambar","bfast","Sambar","1 bowl",5,130],["chutney","bfast","Coconut chutney","2 tbsp",1,70],["oats","bfast","Oats with water","40 g dry",5,150],["oatsmilk","bfast","Oats with milk","40 g + 200 ml milk",12,270],
+ ["muesli","bfast","Muesli with milk","50 g + 200 ml milk",11,310],["cornflakes","bfast","Cornflakes with milk","30 g + 200 ml milk",8,230],["dalia","bfast","Dalia (broken wheat)","1 bowl",5,180],["chilla","bfast","Besan chilla","1",7,150],
+ ["sandwich","bfast","Veg sandwich","2 slices",6,250],["cheesesandwich","bfast","Grilled cheese sandwich","2 slices",10,350],["pbtoast","bfast","Peanut butter toast","1 slice + 1 tbsp",7,165],
+ ["dal","dal","Dal (toor / moong)","1 bowl (200 g)",9,180],["dalmakhani","dal","Dal makhani","1 bowl",9,280],["chole","dal","Chole / chana masala","1 bowl",12,270],["rajma","dal","Rajma","1 bowl",11,250],
+ ["kalachana","dal","Kala chana","1 bowl",11,250],["chickpeas","dal","Chickpeas, boiled","1 cup",14,270],["sprouts","dal","Moong sprouts salad","1 cup",7,110],["kadhi","dal","Kadhi","1 bowl",5,170],
+ ["dhokla","dal","Dhokla","4 pieces",6,160],["roastchana","dal","Roasted chana","30 g",6,110],["hummus","dal","Hummus","2 tbsp",2,70],
+ ["paneer100","paneer","Paneer","100 g",18,265],["paneer40","paneer","Paneer","40 g",7,106],["paneerbhurji","paneer","Paneer bhurji","1 bowl",18,300],["palakpaneer","paneer","Palak paneer","1 bowl",12,280],
+ ["matarpaneer","paneer","Matar paneer","1 bowl",12,300],["paneerbutter","paneer","Paneer butter masala","1 bowl",13,380],["paneertikka","paneer","Paneer tikka","6 pieces",20,300],
+ ["soychunks","paneer","Soy chunks","50 g dry",26,170],["soycurry","paneer","Soy chunk curry","1 bowl",15,200],["tofu","paneer","Tofu","100 g",10,110],["edamame","paneer","Edamame","1 cup shelled",17,190],
+ ["whey","paneer","Whey protein","1 scoop",24,120],["wheymilk","paneer","Whey shake with milk","1 scoop + 250 ml milk",32,270],["proteinbar","paneer","Protein bar","1",20,240],
+ ["mixveg","sabzi","Mixed veg sabzi","1 bowl",4,150],["aloo","sabzi","Aloo sabzi","1 bowl",3,200],["bhindi","sabzi","Bhindi sabzi","1 bowl",3,150],["palak","sabzi","Palak / leafy sabzi","1 bowl",4,120],
+ ["gobi","sabzi","Gobi / cabbage sabzi","1 bowl",3,120],["salad","sabzi","Salad (cucumber, tomato, onion)","1 bowl",1.5,40],["potato","sabzi","Boiled potato","1 medium",4,160],
+ ["sweetpotato","sabzi","Sweet potato, boiled","1 medium",2,110],["corn","sabzi","Sweet corn, boiled","1 cup",5,140],["soup","sabzi","Veg soup","1 bowl",3,80],
+ ["peanuts","nuts","Peanuts","30 g",8,170],["almonds","nuts","Almonds (badam)","10",2.5,70],["cashews","nuts","Cashews (kaju)","10",2.7,85],["walnuts","nuts","Walnuts (akhrot)","2 whole",2,92],
+ ["pistachio","nuts","Pistachios","15 g",3,85],["makhana","nuts","Makhana, roasted","30 g",3,105],["pb","nuts","Peanut butter","1 tbsp",4,95],["flax","nuts","Flax seeds","1 tbsp",2,55],
+ ["chia","nuts","Chia seeds","1 tbsp",2,60],["pumpkinseed","nuts","Pumpkin seeds","15 g",4,85],["trailmix","nuts","Trail mix","30 g",5,150],
+ ["samosa","snack","Samosa","1",4,260],["vadapav","snack","Vada pav","1",6,300],["pavbhaji","snack","Pav bhaji","1 plate (2 pav)",10,450],["panipuri","snack","Pani puri","6",3,180],
+ ["bhel","snack","Bhel puri","1 plate",5,250],["kachori","snack","Kachori","1",4,200],["pakora","snack","Pakora / bhajiya","4 pieces",4,200],["khakhra","snack","Khakhra","2",4,120],
+ ["namkeen","snack","Namkeen / bhujia","30 g",4,160],["biscuits","snack","Biscuits (Marie)","4",1.5,120],["popcorn","snack","Popcorn","2 cups",2.5,110],["darkchoc","snack","Dark chocolate","20 g",1.5,110],
+ ["chai","drink","Tea with milk and sugar","1 cup",1.5,70],["coffee","drink","Coffee with milk","1 cup",2,80],["coconutwater","drink","Coconut water","1 glass",0.7,45],["oj","drink","Orange juice, fresh","1 glass",1.7,110],
+ ["sugarcane","drink","Sugarcane juice","1 glass",0,180],["softdrink","drink","Soft drink","1 can (330 ml)",0,140],["shakebanana","drink","Banana milkshake","1 glass",9,250],
+ ["gulabjamun","sweet","Gulab jamun","1",1.5,150],["jalebi","sweet","Jalebi","2 pieces",0.6,200],["ladoo","sweet","Besan ladoo","1",2.5,180],["rasgulla","sweet","Rasgulla","1",2,130],
+ ["kheer","sweet","Kheer","1 bowl",6,250],["halwa","sweet","Sooji halwa","1 bowl",3,300],["icecream","sweet","Ice cream","1 scoop",2,140],
+ ["thali","meal","Veg thali (2 roti, dal, sabzi, rice, salad)","1 thali",22,700],["dalrice","meal","Dal rice","1 plate",13,385],["rajmarice","meal","Rajma chawal","1 plate",15,455],["cholebhature","meal","Chole bhature","1 plate",15,550],
+ ["egg","egg","Egg, boiled","1",6,78],["omelette","egg","Omelette","2 eggs",12,190]
+];
+const FOOD_BY_ID = Object.fromEntries(FOOD_DB.map(f => [f[0], f]));
 </script>
 <script>
 /* The hand-drawn SVG figures were replaced by the matched 3D animations (ANIM below) and real photos. */
@@ -1264,8 +1315,9 @@ const MEDIA_NOTE = {leverage_iso_row:"The animation shows a generic chest-suppor
 const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]}.gif` : "";
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
-const APP_VERSION = "1.2.0";
-const WHATS_NEW = ["Ready check: three taps before your first set. On a rough day the coach makes today lighter.", "Warm-up sets are shown for your first big lift.", "Weekly check-in on Sunday: two questions and a summary to send your trainer on WhatsApp.", "Cardio: log speed, incline and distance; the coach builds your time, then incline or speed.", "Pick your goal (Profile): the coach reads your weigh-ins and tells you when to eat a bit more or less.", "Rest alert on the lock screen (Profile, after a one-time Supabase setup).", "No more zooming when you tap twice quickly. Two-finger pinch still zooms."];
+const APP_VERSION = "1.3.0";
+const WHATS_NEW = ["Food in one tap: 150 vegetarian foods (fruits, dal, roti, paneer, snacks, sweets…) with protein and calories. Search or pick a group, tap +.", "\"Your usual\" foods, \"Same as yesterday\", and \"Save as a meal\" for one-tap breakfasts.", "Calories today, next to protein, with an estimate of what you need for your goal.", "Sleep: the coach now reads your ready-check answers and tells you when poor sleep is holding you back."];
+const WHATS_NEW_120 = ["Ready check: three taps before your first set. On a rough day the coach makes today lighter.", "Warm-up sets are shown for your first big lift.", "Weekly check-in on Sunday: two questions and a summary to send your trainer on WhatsApp.", "Cardio: log speed, incline and distance; the coach builds your time, then incline or speed.", "Pick your goal (Profile): the coach reads your weigh-ins and tells you when to eat a bit more or less.", "Rest alert on the lock screen (Profile, after a one-time Supabase setup).", "No more zooming when you tap twice quickly. Two-finger pinch still zooms."];
 const WHATS_NEW_110 = ["The coach moves you up faster: one more rep on every set when the last session went well.", "Stuck on an exercise for weeks? The coach now suggests a swap, shown as \"Swap suggested\" in that day.", "Workout time is accurate, and a workout left open offers to finish at your last set.", "Tap \"Last time\" during a workout to see every past session of that exercise.", "Setup notes: save your seat, pin or grip for each exercise.", "Dumbbell − / + jump straight to the next dumbbell.", "Change the order of your days: Workout, then Reorder days."];
 function seenVersion(){ try{ return localStorage.getItem("gym_seen_version"); }catch(e){ return APP_VERSION; } }
 function markVersionSeen(){ try{ localStorage.setItem("gym_seen_version", APP_VERSION); }catch(e){} }
@@ -2228,6 +2280,8 @@ function coachCards(){
   const girth = (S.measurements || []).filter(m => m.armR || m.armF || m.chest || m.waist || m.thigh); const lastG = girth.length ? girth[girth.length - 1] : null;
   if (!lastG || daysAgo(lastG.date) >= 28) add("measure", 7, "", "Time for your monthly measurements", "Measure arms, chest, waist and thigh before training, not after (a pump adds size). Take 2 readings of each and log the average.", [{ label: "Open Profile", on: "go('profile')" }]);
   const ws = (S.measurements || []).filter(m => Number(m.weight) > 0); if (!ws.length || daysAgo(ws[ws.length - 1].date) > 14) add("weigh", 7.2, "", "Weigh in a few mornings", "Weigh yourself 3 or more mornings a week (after the toilet, before eating). The coach uses the 7-day average, so daily ups and downs don't matter.", [{ label: "Log weight", on: "go('profile')" }]);
+  /* [SLEEP-1] sleep, from the ready-check answers you already give (nothing extra to log) */
+  { const sl = sleepRecent(4); if (sl.n >= 3 && sl.poor >= 2) add("sleep-" + weekKey(0), 1.8, "amber", "Sleep is holding you back", `You said "Poor" sleep before ${sl.poor} of your last ${sl.n} workouts.${sl.dip ? " Your numbers dipped on those days too." : ""} Muscle is repaired while you sleep: aim for 7 to 9 hours. Easiest wins: the same bedtime every night, phone away 30 minutes before, and no tea or coffee after 5 pm.`); }
   /* [GOAL-1] food for the goal, from the weight trend; [CHECKIN-1] the weekly check-in on Sunday and Monday */
   { const g = goalType(), ga = goalAdvice();
     if (!g && S.history.length >= 6) add("goal-set", 4, "", "What is your goal right now?", "Building muscle, losing fat or keeping your weight? The coach uses it to tell you when to eat a bit more or less.", [{ label: "Set my goal", on: "goalSheet()" }]);
@@ -2242,6 +2296,10 @@ function coachDismiss(k){ coachS().dismissed[k] = today(); save(); render(); }
 function coachStartDeload(){ const d = new Date(); d.setDate(d.getDate() + 6); const c = coachS(); c.deloadUntil = ymd(d); c.deloads = (c.deloads || []).concat([{ from: today(), until: ymd(d) }]); save(); render(); toast("Easy week started"); }
 function coachEndDeload(){ const c = coachS(); if (c.deloads && c.deloads.length) c.deloads[c.deloads.length - 1].until = today(); delete c.deloadUntil; save(); render(); toast("Back to normal targets"); }
 /* ---------- [GOAL-1] goal-aware food advice from the weight trend ---------- */
+/* [SLEEP-1] the last n workouts with a ready-check answer: how many said poor sleep, and whether the lifts were lower on those days */
+function sleepRecent(n){ const hs = S.history.filter(h => h.ready && h.ready.sleep && daysAgo(h.date) <= 21).slice(-n);   /* the last 3 weeks only */ const poor = hs.filter(h => h.ready.sleep === "poor");
+  const dip = poor.filter(h => !h.ready.easy && conclusive(h)).some(h => [...new Set(h.sets.map(s => s.ex))]   /* easy days are lighter on purpose */.some(id => { const xs = exposures(id), i = xs.findIndex(x => x.h === h); return i > 0 && xs[i].perf < xs[i - 1].perf * 0.95; }));
+  return { n: hs.length, poor: poor.length, ok: hs.filter(h => h.ready.sleep === "ok").length, good: hs.filter(h => h.ready.sleep === "good").length, dip }; }
 function goalType(){ return S.settings.goalType || ""; }
 const GOALS = { build: "Build muscle", lose: "Lose fat", maintain: "Keep my weight" };
 function goalSheet(){ sheetKey("goal", () => goalSheet()); const g = goalType();
@@ -2284,6 +2342,8 @@ function weekSummary(feel, note){ const H = S.history.filter(h => daysAgo(h.date
   const sk = H.reduce((n, h) => n + Object.values(h.setSkips || {}).reduce((a, b) => a + b, 0), 0), skx = H.reduce((n, h) => n + (h.skipped || []).length, 0); if (sk || skx) L.push(`*Skipped:* ${[sk ? `${sk} set${sk > 1 ? "s" : ""}` : "", skx ? `${skx} exercise${skx > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}`);
   const pn = H.filter(h => h.feedback && h.feedback.pain && h.feedback.pain !== "None").map(h => `${h.feedback.pain}${(h.feedback.where || []).length ? " (" + h.feedback.where.join(", ") + ")" : ""} on ${D[new Date(h.date).getDay()]}`); if (pn.length) L.push(`*Pain/soreness:* ${pn.join("; ")}`);
   const cm = H.flatMap(h => h.sets.filter(s => isCardio(s.ex))).reduce((n, s) => n + (Number(s.reps) || 0), 0); if (cm) L.push(`*Cardio:* ${Math.round(cm / 60)} min`);
+  { const sl = H.filter(h => h.ready && h.ready.sleep), c = k => sl.filter(h => h.ready.sleep === k).length; if (sl.length) L.push(`*Sleep before workouts:* good ${c("good")}, OK ${c("ok")}, poor ${c("poor")}`); }
+  { const nd = Object.entries(S.nutrition || {}).filter(([d, a]) => daysAgo(d + "T12:00:00") <= 6 && daysAgo(d + "T12:00:00") >= 1 && (a || []).length && a.every(x => x.kcal != null)); if (nd.length >= 3)   /* only days where every food has calories */ L.push(`*Calories:* about ${Math.round(nd.reduce((n, [, a]) => n + a.reduce((m, x) => m + Number(x.kcal || 0), 0), 0) / nd.length)} kcal a day (${nd.length} days logged)`); }
   const ps = proteinStatus(); if (ps.avg != null) L.push(`*Protein:* about ${ps.avg} g a day (goal ${ps.t} g, ${ps.days} day${ps.days === 1 ? "" : "s"} logged)`);
   const wm = (S.measurements || []).filter(m => Number(m.weight) > 0 && daysAgo(m.date) <= 6).sort((a, b) => String(a.date).localeCompare(String(b.date))); if (wm.length) L.push(`*Weight:* ${wm[wm.length - 1].weight} kg${goalType() ? ` (goal: ${GOALS[goalType()].toLowerCase()})` : ""}`);
   if (feel) L.push(`*How the week felt:* ${feel}/5`); if (note && note.trim()) L.push(`*Note:* ${note.trim()}`);
@@ -2976,29 +3036,75 @@ function barChart(id, bars, target){
 
 /* ===================== NUTRITION ===================== */
 function todayProtein(){ return Math.round((S.nutrition[today()]||[]).reduce((n,x)=>n+Number(x.protein||0),0)); }
+/* ===================== NUTRITION: quick add [FOOD-1] ===================== */
+const r1 = x => Math.round(x * 10) / 10;
+function todayKcal(){ return Math.round((S.nutrition[today()]||[]).reduce((n,x)=>n+Number(x.kcal||0),0)); }
+const eatsEggs = () => !/^vegetarian$|^vegan$/i.test(profile().diet || "");
+function foodList(){ return FOOD_DB.concat((S.myFoods||[]).map(f=>[f.id,"mine",f.n,f.q,f.p,f.k])).filter(f=>f[1]!=="egg"||eatsEggs()); }
+function foodById(id){ return FOOD_BY_ID[id] || ((S.myFoods||[]).find(f=>f.id===id)&&(f=>[f.id,"mine",f.n,f.q,f.p,f.k])((S.myFoods||[]).find(f=>f.id===id))); }
+/* your usual foods: the ones you log most, then the most recent */
+function usualFoods(n=8){ const cnt={}, last={}; Object.entries(S.nutrition||{}).forEach(([d,a])=>(a||[]).forEach(x=>{ if(x.fid&&foodById(x.fid)){ cnt[x.fid]=(cnt[x.fid]||0)+1; if(!last[x.fid]||d>last[x.fid]) last[x.fid]=d; } }));
+  return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||String(last[b]).localeCompare(String(last[a]))).slice(0,n).map(foodById); }
+/* an estimate of what you burn a day (Mifflin-St Jeor x 1.55 for 5 to 6 sessions a week), adjusted for the goal */
+function kcalNeed(){ const p=profile(), bw=bodyWeight(), h=Number(p.height)||175, a=Number(p.age)||30, male=!/female/i.test(p.sex||""); const bmr=10*bw+6.25*h-5*a+(male?5:-161);
+  const tdee=bmr*(trainingDays()>=5?1.55:trainingDays()>=3?1.45:1.35), g=goalType(); return Math.round((tdee+(g==="build"?250:g==="lose"?-400:0))/50)*50; }
+function logFood(fid, mult){ const f=foodById(fid); if(!f) return; mult=Number(mult)||1; const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now(); while(day.some(x=>x.id===id)) id++;
+  day.push({ id, fid, food:f[2], qty:(mult!==1?`${mult} × `:"")+f[3], protein:r1(f[4]*mult), kcal:Math.round(f[5]*mult) }); save(); renderPreserve(); toast(`Added ${f[2]} (${r1(f[4]*mult)} g protein)`); }
+function foodSheet(fid){ const f=foodById(fid); if(!f) return; sheetKey("food"+fid,()=>foodSheet(fid));
+  modal(`<h2>${esc(f[2])}</h2><p class="small" style="margin:6px 0 14px">${esc(f[3])}: about ${f[4]} g protein, ${f[5]} kcal.</p>
+  <div class="grid3">${[0.5,1,1.5,2,3,4].map(m=>`<button class="btn" onclick="closeModal();logFood('${fid}',${m})">${m===0.5?"½":m} × <span class="muted small">${r1(f[4]*m)} g</span></button>`).join("")}</div>
+  ${f[1]==="mine"?`<button class="btn ghost block sm danger" style="margin-top:12px" onclick="delMyFood('${fid}')">Remove from my foods</button>`:""}`); }
+function foodRow(f){ return `<div class="foodrow"><button type="button" class="fr-main" onclick="foodSheet('${f[0]}')"><span class="fr-n">${esc(f[2])}</span><span class="muted small">${esc(f[3])} · ${f[4]} g · ${f[5]} kcal</span></button><button type="button" class="btn sm fr-add" aria-label="Add ${esc(f[2])}" onclick="logFood('${f[0]}',1)">+</button></div>`; }
+let FOOD_Q="", FOOD_G="";
+function foodResults(){ const q=FOOD_Q.trim().toLowerCase(); let list=foodList();
+  if(q) list=list.filter(f=>(f[2]+" "+f[3]+" "+(FOOD_GROUPS[f[1]]||"")).toLowerCase().includes(q)); else if(FOOD_G) list=list.filter(f=>f[1]===FOOD_G); else return "";
+  return list.length?list.slice(0,60).map(foodRow).join(""):`<div class="muted small" style="padding:10px 0">Nothing found. Add it below under "Something else".</div>`; }
+function foodSearch(v){ FOOD_Q=v; const el=document.getElementById("foodRes"); if(el) el.innerHTML=foodResults(); }
+function foodGroup(g){ FOOD_G=FOOD_G===g?"":g; FOOD_Q=""; const i=document.getElementById("foodQ"); if(i) i.value=""; document.querySelectorAll("#foodChips .chip").forEach(c=>c.classList.toggle("on",c.dataset.g===FOOD_G)); foodSearch(""); }
+function copyYesterday(){ const y=new Date(); y.setDate(y.getDate()-1); const src=(S.nutrition||{})[ymd(y)]||[]; if(!src.length) return; const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now();
+  src.forEach(x=>{ while(day.some(z=>z.id===id)) id++; day.push({...x,id:id++}); }); save(); renderPreserve(); toast(`Copied ${src.length} item${src.length===1?"":"s"} from yesterday`); }
+function mealSheet(){ const items=S.nutrition[today()]||[]; if(!items.length){ toast("Log the foods first, then save them as a meal"); return; }
+  modal(`<h2>Save as a meal</h2><p class="small" style="margin:6px 0 12px">Today's ${items.length} item${items.length===1?"":"s"} become one button, e.g. "My breakfast".</p><input id="mealN" maxlength="30" placeholder="e.g. My breakfast"><button class="btn primary block" style="margin-top:12px" onclick="saveMeal(document.getElementById('mealN').value)">Save meal</button>`); }
+function saveMeal(name){ name=String(name||"").trim(); if(!name){ toast("Give the meal a name"); return; } const items=(S.nutrition[today()]||[]).map(({id,...x})=>x); S.meals=[...(S.meals||[]).filter(m=>m.n!==name),{id:"m"+Date.now(),n:name,items}]; save(); closeModal(); renderPreserve(); toast(`Saved "${name}"`); }
+function logMeal(mid){ const m=(S.meals||[]).find(x=>x.id===mid); if(!m) return; const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now(); m.items.forEach(x=>{ while(day.some(z=>z.id===id)) id++; day.push({...x,id:id++}); }); save(); renderPreserve(); toast(`Added ${m.n}`); }
+function delMeal(mid){ const m=(S.meals||[]).find(x=>x.id===mid); if(!m) return; ask(`Delete the meal "${m.n}"?`,"Only the saved button is removed. Foods you already logged stay.",[{label:"Delete meal",cls:"danger",fn:()=>{ S.meals=(S.meals||[]).filter(x=>x.id!==mid); save(); renderPreserve(); }}]); }
+let FOOD_OWN={open:false, keep:true};   /* the "add your own" section stays as you left it when the page redraws */
+function delMyFood(fid){ S.myFoods=(S.myFoods||[]).filter(f=>f.id!==fid); save(); closeModal(); renderPreserve(); }
 function vNutrition(){
-  const items=S.nutrition[today()]||[]; const p=todayProtein(), t=S.settings.protein;
+  const items=S.nutrition[today()]||[]; const p=todayProtein(), t=S.settings.protein, kc=todayKcal(), need=kcalNeed(); const ps=proteinStatus();
+  const y=new Date(); y.setDate(y.getDate()-1); const yItems=(S.nutrition||{})[ymd(y)]||[]; const usual=usualFoods(), meals=S.meals||[];
   return `<h1 style="margin-bottom:12px">Nutrition</h1>
-  <div class="hero"><div class="muted">Protein today</div><div class="big" style="margin:6px 0 10px">${p}<span style="font-size:20px;color:var(--ink3)"> / ${t} g</span></div><div class="progress teal"><i style="width:${Math.min(100,p/t*100)}%"></i></div><p class="small" style="margin-top:10px">${p>=t?"Target reached. Nice.":`${t-p} g to go. Spread it across meals rather than one big hit.`}</p>${(()=>{ const ps=proteinStatus(); return `<p class="small" style="margin-top:6px">Coach: about ${ps.t} g a day (1.6 g per kg at ${ps.bw} kg)${ps.avg!=null?`; 7-day average ${ps.avg} g over ${ps.days} logged day${ps.days===1?"":"s"}`:""}.${Math.abs(t-ps.t)/ps.t>0.1?` <a href="#" onclick="coachSetProtein(${ps.t});return false" style="color:inherit">Use ${ps.t} g</a>`:""}</p>`; })()}</div>
-  <div class="card"><h3 style="margin-bottom:10px">Add food</h3>
-   <div class="field"><label>Pick a common food</label><select id="fSel" onchange="pickFood()"><option value="">Choose, or type your own below</option>${FOODS.map((f,i)=>`<option value="${i}">${esc(f.n)} (about ${f.p} g)</option>`).join("")}</select></div>
-   <div class="grid2"><div class="field"><label>Food</label><input id="fName" placeholder="e.g. Paneer"></div><div class="field"><label>Quantity</label><input id="fQty" placeholder="e.g. 40 g"></div></div>
-   <div class="field"><label>Protein (g, approximate)</label><input id="fProt" type="number" step="1" min="0" placeholder="e.g. 7"></div>
-   <button class="btn primary block" onclick="addFood()">Add to today</button>
-   <div class="muted small" style="margin-top:10px">Protein numbers are estimates. Brands, recipes and portion sizes vary, so treat the total as a guide, not an exact figure.</div></div>
-  ${items.length?`<div class="card"><h3 style="margin-bottom:6px">Logged today</h3>${items.map((x,i)=>`<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line)"><div><div>${esc(x.food)}</div><div class="muted small">${esc(x.qty)}</div></div><div class="row"><b>${x.protein} g</b><button class="btn sm ghost" onclick="delFood(${i})">✕</button></div></div>`).join("")}</div>`:""}
-
-  <div class="sec"><h2>Vegetarian protein sources</h2></div>
-  <div class="card"><table><tr><th>Food</th><th class="num">Approx. protein</th></tr>${FOODS.filter(f=>!f.n.startsWith("Egg")).map(f=>`<tr><td>${esc(f.n)}</td><td class="num">${f.p} g</td></tr>`).join("")}</table></div>
+  <div class="hero"><div class="muted">Protein today</div><div class="big" style="margin:6px 0 10px">${r1(p)}<span style="font-size:20px;color:var(--ink3)"> / ${t} g</span></div><div class="progress teal"><i style="width:${Math.min(100,p/t*100)}%"></i></div>
+   <p class="small" style="margin-top:10px">${p>=t?"Target reached. Nice.":`${Math.round(t-p)} g to go. Spread it across meals rather than one big hit.`}</p>
+   <p class="small" style="margin-top:6px">Calories today: <b>${kc}</b>${(n=>n?` <span class="muted">(${n} item${n>1?"s":""} without calories)</span>`:"")(items.filter(x=>x.kcal==null).length)} of about ${need} kcal${goalType()?` (${GOALS[goalType()].toLowerCase()})`:""}. ${kc?"":"Logged foods add up here."}</p>
+   <p class="small muted" style="margin-top:6px">Coach: about ${ps.t} g protein a day at ${ps.bw} kg${ps.avg!=null?`; 7-day average ${ps.avg} g over ${ps.days} logged day${ps.days===1?"":"s"}`:""}.${Math.abs(t-ps.t)/ps.t>0.1?` <a href="#" onclick="coachSetProtein(${ps.t});return false" style="color:inherit">Use ${ps.t} g</a>`:""}</p></div>
+  ${!items.length&&yItems.length?`<button class="btn block" style="margin-bottom:12px" onclick="copyYesterday()">Same as yesterday (${yItems.length} item${yItems.length===1?"":"s"}, ${Math.round(yItems.reduce((n,x)=>n+Number(x.protein||0),0))} g protein)</button>`:""}
+  ${meals.length?`<div class="card"><h3 style="margin-bottom:8px">My meals</h3><div class="row wrap" style="gap:8px">${meals.map(m=>`<span class="mealchip"><button type="button" class="chip on" onclick="logMeal('${m.id}')">+ ${esc(m.n)}</button><button type="button" class="chip" aria-label="Delete ${esc(m.n)}" onclick="delMeal('${m.id}')">✕</button></span>`).join("")}</div></div>`:""}
+  ${usual.length?`<div class="card"><h3 style="margin-bottom:4px">Your usual</h3><div class="muted small" style="margin-bottom:6px">One tap adds one portion. Tap the name for ½, 2, 3…</div>${usual.map(foodRow).join("")}</div>`:""}
+  <div class="card"><h3 style="margin-bottom:8px">Add food</h3>
+   <input id="foodQ" type="search" placeholder="Search: dal, banana, paneer…" value="${esc(FOOD_Q)}" oninput="foodSearch(this.value)" autocomplete="off">
+   <div class="row wrap" id="foodChips" style="gap:6px;margin:10px 0 4px">${Object.entries(FOOD_GROUPS).filter(([g])=>g!=="egg"||eatsEggs()).concat((S.myFoods||[]).length?[["mine","My foods"]]:[]).map(([g,l])=>`<button type="button" class="chip ${FOOD_G===g?"on":""}" data-g="${g}" onclick="foodGroup('${g}')">${l}</button>`).join("")}</div>
+   <div id="foodRes">${foodResults()}</div>
+   <details style="margin-top:10px" ${FOOD_OWN.open?"open":""} ontoggle="FOOD_OWN.open=this.open"><summary>Something else? Add your own</summary><div class="body">
+    <div class="grid2"><div class="field"><label>Food</label><input id="fName" placeholder="e.g. Mom's besan cheela"></div><div class="field"><label>Portion</label><input id="fQty" placeholder="e.g. 2 pieces"></div></div>
+    <div class="grid2"><div class="field"><label>Protein (g)</label><input id="fProt" type="number" step="0.5" min="0" inputmode="decimal" placeholder="e.g. 10"></div><div class="field"><label>Calories (optional)</label><input id="fKcal" type="number" step="1" min="0" inputmode="numeric" placeholder="e.g. 250"></div></div>
+    <label class="row" style="gap:8px;margin:4px 0 12px"><input type="checkbox" id="fSave" style="width:auto" ${FOOD_OWN.keep?"checked":""} onchange="FOOD_OWN.keep=this.checked"> <span class="small">Keep it in my foods for next time</span></label>
+    <button class="btn primary block" onclick="addFood()">Add to today</button></div></details>
+   <div class="muted small" style="margin-top:10px">Values are estimates for a typical home portion. Recipes, oil and brands vary, so treat totals as a guide.</div></div>
+  ${items.length?`<div class="card"><div class="row between" style="margin-bottom:6px"><h3>Logged today</h3><button class="btn sm ghost" onclick="mealSheet()">Save as a meal</button></div>${items.map((x,i)=>`<div class="row between" style="padding:9px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><div>${esc(x.food)}</div><div class="muted small">${esc(x.qty)}${x.kcal?` · ${x.kcal} kcal`:""}</div></div><div class="row"><b>${r1(x.protein)} g</b><button class="btn sm ghost" aria-label="Remove" onclick="delFood(${i})">✕</button></div></div>`).join("")}</div>`:""}
   <div class="sec"><h2>Before the gym (60 to 90 minutes)</h2></div>
   <div class="card"><ul class="plain"><li>Banana with a glass of milk</li><li>Banana with a bowl of curd</li><li>A light meal such as 1 or 2 roti with vegetables</li></ul><p class="small" style="margin-top:10px">Carbohydrates give you the energy for the session. Keep it light so you are not training on a full stomach.</p></div>
   <div class="sec"><h2>Recovery</h2></div>
-  <div class="card"><ul class="plain"><li>7 to 9 hours of sleep. Most muscle repair happens here.</li><li>Drink water through the day, and bring a bottle to the gym.</li><li>Sunday off is not optional. If you feel run down mid-week, swap one session for a 20 minute walk and stretch.</li><li>The Push, Pull, Legs order means no muscle is trained on back-to-back days.</li><li>Do not take painkillers just to push through a workout.</li></ul></div>`;
+  <div class="card"><ul class="plain"><li>7 to 9 hours of sleep. Most muscle repair happens here.</li><li>Drink water through the day, and bring a bottle to the gym.</li><li>The rest day is not optional. If you feel run down mid-week, swap one session for a 20 minute walk and stretch.</li><li>Do not take painkillers just to push through a workout.</li></ul></div>`;
 }
-function pickFood(){ const i=document.getElementById("fSel").value; if(i==="") return; const f=FOODS[i]; const parts=f.n.split(", "); document.getElementById("fName").value=parts[0]; document.getElementById("fQty").value=parts[1]||""; document.getElementById("fProt").value=f.p; }
-function addFood(){ const food=document.getElementById("fName").value.trim(), qty=document.getElementById("fQty").value.trim(), protein=Number(document.getElementById("fProt").value); if(!food||!protein){toast("Enter a food and its protein");return;} { const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now(); while(day.some(x=>x.id===id)) id++; day.push({id,food,qty,protein}); }   /* the id lets two devices' entries for the same day both survive a sync */
+/* your own food: logged today and, if ticked, kept in "My foods" (synced) for one-tap use next time */
+function addFood(){ const food=document.getElementById("fName").value.trim(), qty=document.getElementById("fQty").value.trim(), protein=Number(document.getElementById("fProt").value), kcal=Number(document.getElementById("fKcal")?.value)||0;
+  if(!food||!(protein>=0)||document.getElementById("fProt").value===""){ toast("Enter a food and its protein"); return; }
+  let fid=null; if(document.getElementById("fSave")?.checked){ const same=(S.myFoods||[]).find(f=>f.n.trim().toLowerCase()===food.toLowerCase());   /* the same name again updates it, no duplicate */
+    const rec={n:food,q:qty||"1 portion",p:r1(protein),k:Math.round(kcal)}; if(same){ fid=same.id; S.myFoods=S.myFoods.map(f=>f.id===fid?{...f,...rec}:f); } else { fid="u"+Date.now(); S.myFoods=[...(S.myFoods||[]),{id:fid,...rec}]; } }
+  const day=(S.nutrition[today()]=S.nutrition[today()]||[]); let id=Date.now(); while(day.some(x=>x.id===id)) id++; day.push({id,...(fid?{fid}:{}),food,qty,protein:r1(protein),...(kcal?{kcal:Math.round(kcal)}:{})});
   save(); render(); }
-function delFood(i){ S.nutrition[today()].splice(i,1); save(); render(); }
+function delFood(i){ S.nutrition[today()].splice(i,1); save(); renderPreserve(); }
 
 /* ===================== PROFILE: MEASUREMENTS, SETTINGS, GUIDES ===================== */
 function vProfile(){
@@ -3081,7 +3187,7 @@ function applyCloud(data){ const keep=S.settings.supabase; const merged=Object.a
    logged on one device is never lost because another device saved later. A delete is a change too, so it stays deleted.
    Items with no time on either side (saved by older versions) are kept from both sides; settings then follow the newer copy. */
 var SYNC_PREV=null;
-function syncItems(st){ const COLL={history:"id",measurements:"id",nutrition:"",skips:"",exNotes:""}, SKIP={localUpdatedAt:1,mod:1}; const m=new Map(); if(!st) return m;
+function syncItems(st){ const COLL={history:"id",measurements:"id",nutrition:"",skips:"",exNotes:"",myFoods:"id",meals:"id"}, SKIP={localUpdatedAt:1,mod:1}; const m=new Map(); if(!st) return m;
   for(const k in COLL){ const c=st[k], idf=COLL[k];
     if(Array.isArray(c)) c.forEach((x,i)=>{ if(x&&typeof x==="object") m.set(k+":"+(x[idf]!=null?x[idf]:"i"+(x.date||i)), x); });
     else if(c&&typeof c==="object") for(const kk of Object.keys(c)){
@@ -3110,7 +3216,8 @@ function syncStamp(){ if(!SYNC_PREV){ SYNC_PREV=syncSnap(S); return; } const now
    copy can't have deleted. Anything dropped this way is counted, and a backup of it is saved. */
 function syncBorn(k){ const i=k.indexOf(":"), c=k.slice(0,i), id=k.slice(i+1), n=Number(c==="nutrition"?id.slice(id.indexOf("/")+1):id); return (c==="history"||c==="measurements"||c==="nutrition") && n>1e12 && n<1e13 ? n : 0; }
 /* put a merged item back into a state object */
-function syncPut(st,k,v){ if(k[0]==="@"){ st[k.slice(1)]=v; return; } const i=k.indexOf(":"), c=k.slice(0,i), id=k.slice(i+1); if(Array.isArray(st[c])){ st[c].push(v); return; } st[c]=st[c]||{};
+function syncPut(st,k,v){ if(k[0]==="@"){ st[k.slice(1)]=v; return; } const i=k.indexOf(":"), c=k.slice(0,i), id=k.slice(i+1);
+  if({history:1,measurements:1,myFoods:1,meals:1}[c]){ (st[c]=Array.isArray(st[c])?st[c]:[]).push(v); return; } if(Array.isArray(st[c])){ st[c].push(v); return; } st[c]=st[c]||{};
   const j=c==="nutrition"?id.indexOf("/"):-1; if(j>0){ const d=id.slice(0,j); (st[c][d]=Array.isArray(st[c][d])?st[c][d]:[]).push(v); } else st[c][id]=v; }
 /* change time of an item; a food entry without its own time uses its day's time (saved by 1.0.0) */
 function syncTime(m,k){ if(m[k]) return m[k]; if(k.startsWith("nutrition:")){ const j=k.indexOf("/"); if(j>0) return m[k.slice(0,j)]||0; } return 0; }
@@ -3127,7 +3234,7 @@ function syncMerge(L, C, preferL, lt, ct){ const Li=syncItems(L), Ci=syncItems(C
     else useL = !(!preferL || syncBorn(k) > (lt||0));            /* only in the cloud */
     if(useL ? inL : inC) pick.set(k, useL ? Li.get(k) : Ci.get(k)); else if(inL && k[0]!=="@" && !k.startsWith("exNotes:")) lost++;
     if(tl===tc && tl===0 && inC && !inL && useL && k[0]!=="@") lostC++; }
-  const out=fresh(); out.history=[]; out.measurements=[]; out.nutrition={}; out.skips={};
+  const out=fresh(); out.history=[]; out.measurements=[]; out.nutrition={}; out.skips={}; out.myFoods=[]; out.meals=[];
   pick.forEach((v,k)=>syncPut(out,k,v));
   out.history.sort((a,b)=>new Date(a.date)-new Date(b.date)); out.measurements.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   out.settings=Object.assign(fresh().settings, out.settings||{}); out.settings.supabase=L.settings&&L.settings.supabase; if(!out.skips) out.skips={};
