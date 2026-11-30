@@ -35,3 +35,14 @@ self.addEventListener("fetch", e => {
   const update = refresh(); e.waitUntil(update.catch(() => {}));
   e.respondWith(caches.open(CACHE).then(c => c.match(SCOPE)).then(hit => hit || update.then(x => x.clone()).catch(() => fetch(r))));
 });
+
+/* Lock-screen "rest over" alert (sent by the Supabase function rest-push). iOS requires every push to show a notification. */
+self.addEventListener("push", e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  e.waitUntil(self.registration.showNotification(d.title || "Rest over", { body: d.body || "Time for your next set.", tag: "rest", renotify: true, data: { url: SCOPE } }));
+});
+/* tapping it opens the app (or brings it to the front) */
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => { const c = cs.find(x => x.url.startsWith(SCOPE)); return c ? c.focus() : self.clients.openWindow(SCOPE); }));
+});

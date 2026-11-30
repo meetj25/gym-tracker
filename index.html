@@ -678,6 +678,11 @@ button.calc::after{content:"";position:absolute;inset:-2px}
 .bkrow>span:first-child{display:flex;flex-direction:column;gap:2px}
 .setuprow{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:var(--bg3);color:var(--ink3);font-size:15px}
 .setuprow.has{color:var(--ink)}
+.warmup{border-left:4px solid var(--amber)}
+/* no zoom on a double tap (quick taps on − / + or Complete set); two-finger pinch zoom still works */
+html,body,*{touch-action:manipulation}
+.cdet summary{cursor:pointer;color:var(--ink3);font-size:14px;margin-top:6px}
+.cipre{white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.45;background:var(--bg3);border-radius:14px;padding:12px 14px;margin:4px 0 0;max-height:300px;overflow:auto;color:var(--ink)}
 .setuprow b{flex:0 0 auto;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3)}
 .setuprow span{min-width:0;overflow-wrap:anywhere}
 /* no visible scrollbars anywhere (scrolling still works by touch, trackpad and mouse wheel) */
@@ -1259,8 +1264,9 @@ const MEDIA_NOTE = {leverage_iso_row:"The animation shows a generic chest-suppor
 const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]}.gif` : "";
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
-const APP_VERSION = "1.1.0";
-const WHATS_NEW = ["The coach moves you up faster: one more rep on every set when the last session went well.", "Stuck on an exercise for weeks? The coach now suggests a swap, shown as \"Swap suggested\" in that day.", "Workout time is accurate, and a workout left open offers to finish at your last set.", "Tap \"Last time\" during a workout to see every past session of that exercise.", "Setup notes: save your seat, pin or grip for each exercise.", "Dumbbell − / + jump straight to the next dumbbell.", "Change the order of your days: Workout, then Reorder days."];
+const APP_VERSION = "1.2.0";
+const WHATS_NEW = ["Ready check: three taps before your first set. On a rough day the coach makes today lighter.", "Warm-up sets are shown for your first big lift.", "Weekly check-in on Sunday: two questions and a summary to send your trainer on WhatsApp.", "Cardio: log speed, incline and distance; the coach builds your time, then incline or speed.", "Pick your goal (Profile): the coach reads your weigh-ins and tells you when to eat a bit more or less.", "Rest alert on the lock screen (Profile, after a one-time Supabase setup).", "No more zooming when you tap twice quickly. Two-finger pinch still zooms."];
+const WHATS_NEW_110 = ["The coach moves you up faster: one more rep on every set when the last session went well.", "Stuck on an exercise for weeks? The coach now suggests a swap, shown as \"Swap suggested\" in that day.", "Workout time is accurate, and a workout left open offers to finish at your last set.", "Tap \"Last time\" during a workout to see every past session of that exercise.", "Setup notes: save your seat, pin or grip for each exercise.", "Dumbbell − / + jump straight to the next dumbbell.", "Change the order of your days: Workout, then Reorder days."];
 function seenVersion(){ try{ return localStorage.getItem("gym_seen_version"); }catch(e){ return APP_VERSION; } }
 function markVersionSeen(){ try{ localStorage.setItem("gym_seen_version", APP_VERSION); }catch(e){} }
 function whatsNewCard(){ if(seenVersion()===APP_VERSION || !S.history.length) return ""; return `<div class="card" id="whatsNew"><div class="row between" style="margin-bottom:6px"><b>What's new in ${APP_VERSION}</b><button class="btn sm ghost" onclick="markVersionSeen();render()">Got it</button></div><ul class="plain small">${WHATS_NEW.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`; }
@@ -1512,7 +1518,7 @@ function lastPerf(exId){ for(let i=S.history.length-1;i>=0;i--){ const h=S.histo
 /* a set the user skipped stays in the live workout as a marker {ex, skip:true, why}, so set numbers and targets line up; it is never saved as a set */
 function realSets(a){ return (a||[]).filter(s=>!s.skip); }
 const SKIP_WHY={time:"short on time",tired:"too tired",pain:"it hurt"};
-function setLabel(s){ const w = s.unit==="kg" ? `${s.w} kg` : s.unit==="plates" ? `${s.w||"?"} plates` : s.unit==="seconds" ? "" : s.unit==="machine" ? `${s.w||"?"}` : "BW"; const r = s.repsL!=null ? `L ${s.repsL} / R ${s.repsR}` : s.unit==="seconds" ? (s.reps>=120&&isCardio(s.ex)?`${Math.round(s.reps/60)} min`:`${s.reps} s`) : `${s.reps} reps`; return `${w}${w?" x ":""}${r}`; }
+function setLabel(s){ const w = s.unit==="kg" ? `${s.w} kg` : s.unit==="plates" ? `${s.w||"?"} plates` : s.unit==="seconds" ? "" : s.unit==="machine" ? `${s.w||"?"}` : "BW"; const r = s.repsL!=null ? `L ${s.repsL} / R ${s.repsR}` : s.unit==="seconds" ? (s.reps>=120&&isCardio(s.ex)?`${Math.round(s.reps/60)} min${s.speed?` · ${s.speed} km/h`:""}${s.incline?` · ${s.incline}%`:""}${s.dist?` · ${s.dist} km`:""}`:`${s.reps} s`) : `${s.reps} reps`; return `${w}${w?" x ":""}${r}`; }
 /* after rating an exercise: what the coach will set next time, from the same rules as Home and the debrief */
 function suggestion(exId, sets, rating){ if(!S.active||!sets.length) return ""; const T=previewNext(exId); if(!T) return "";
   const line=targetLine(T,EX[exId]); return `Next time: ${line?line+". ":""}${T.title}.`;
@@ -1723,7 +1729,8 @@ function workingSets(h, id){
   return ss.filter((s, i) => numW(s) > 0 && (i >= firstTop || numW(s) >= 0.6 * top));
 }
 /* a session with Pain or Low energy is "inconclusive": it neither proves nor disproves progress */
-const conclusive = h => !(h.feedback && (h.feedback.pain === "Pain" || h.feedback.energy === "Low"));
+/* an easy day from the ready check counts like a low-energy day: it proves nothing either way */
+const conclusive = h => !(h.feedback && (h.feedback.pain === "Pain" || h.feedback.energy === "Low")) && !(h.ready && h.ready.easy);
 function exposures(id){ return memo("ex", id, () => exposuresRaw(id)); }
 function exposuresRaw(id){
   const e = EX[id]; if (!e) return [];
@@ -1908,8 +1915,8 @@ function swapAllowed(id){ const st = stallInfo(id); const from = [st.firstLogged
 /* ---------- small helpers for recovery checks ---------- */
 const recentSessions = days => S.history.filter(h => daysAgo(h.date) <= days);
 const lastN = n => S.history.slice(-n);
-function proteinStatus(){ /* [NUT-1] */
-  const bw = bodyWeight(); const t = Math.round(1.6 * bw), lo = Math.round(1.4 * bw), up = Math.round(2.2 * bw); const days = [];
+function proteinStatus(){ /* [NUT-1] about 1.6 g/kg; 2.0 g/kg while losing fat, to protect muscle [GOAL-2] */
+  const bw = bodyWeight(), lose = goalType() === "lose"; const t = Math.round((lose ? 2.0 : 1.6) * bw), lo = Math.round((lose ? 1.6 : 1.4) * bw), up = Math.round((lose ? 2.4 : 2.2) * bw); const days = [];
   /* the last 7 full days (today is still being logged, so it would pull the average down every morning) */
   for (let i = 1; i <= 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); const items = (S.nutrition || {})[ymd(d)]; if (items && items.length) days.push(items.reduce((n, x) => n + Number(x.protein || 0), 0)); }
   const avg = days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null;
@@ -1951,13 +1958,41 @@ function defaultLoad(id){ const e = EX[id]; const st = S.weights[id] || {}; cons
 /* longest break (days without any session) since date x, including up to today */
 function breakSince(x){ const t0 = dayStart(atNoon(x)); let prev = t0, max = 0; S.history.forEach(h => { const d = dayStart(h.date); if (d > t0) { max = Math.max(max, Math.round((d - prev) / DAY_MS)); prev = d; } }); return Math.max(max, Math.round((dayStart(new Date()) - prev) / DAY_MS)); }
 function coachEx(id, opts){ if (opts) return coachExRaw(id, opts); return memo("ce", id, () => coachExRaw(id, {})); }
-function coachExRaw(id, opts){
+/* ---------- ready check [READY-1]: on an easy day, one set fewer at last time's weight, no increases ---------- */
+function coachExRaw(id, opts){ const R = coachExBase(id, opts || {}); return opts && opts.noReady ? R : readyAdjust(id, R); }
+function readyAdjust(id, R){
+  const A = S.active, rd = A && !A.backdate && !A.editId && A.ready; if (!rd || !R || !R.reps || !R.reps.length) return R;
+  if (["first", "learn", "pain", "paused", "deload", "cardio"].includes(R.kind)) return R;
+  if (rd.easy) { const e = EX[id], last = exposures(id).slice(-1)[0], n2 = R.sets > 2 ? R.sets - 1 : R.sets;
+    const L = last && LOADED.includes(e.unit) ? last.L : null; const lr = last ? (last.reps.length ? last.reps : last.all) : [];
+    const reps = Array.from({ length: n2 }, (_, i) => Math.min(R.reps[i] ?? R.reps[R.reps.length - 1], lr[i] ?? lr[lr.length - 1] ?? R.reps[i] ?? e.repMin));
+    const loads = Array.from({ length: n2 }, (_, i) => L != null ? Math.min(L, R.loads[i] ?? L) : (R.loads[i] ?? 0));
+    return { ...R, kind: "easy", chip: "Easy day", title: "Easy day", sets: n2, loads, reps, rir: "Stop 2 to 3 reps before failure.", text: `You said today is a rough day, so: ${n2} set${n2 > 1 ? "s" : ""}, no increases, smooth reps. Training anyway keeps you on track; progress picks up next time.`, notes: [] }; }
+  if (rd.strong && ["build", "up", "bridge", "repeat"].includes(R.kind)) return { ...R, notes: [...R.notes, "You feel great today: if the last set still moves fast, do 1 or 2 extra reps."] };
+  return R;
+}
+function coachExBase(id, opts){
   const e = EX[id]; if (!e) return null; const lo = e.repMin, hi = e.repMax, n = Math.max(1, e.sets || 1); const loaded = LOADED.includes(e.unit);
   const R = { id, kind: "build", chip: "", title: "", text: "", loads: [], reps: [], sets: n, rir: rirText(id), swap: null, notes: [], stall: null };
   const fill = (L, reps) => { R.loads = Array(R.sets).fill(L); R.reps = Array.isArray(reps) ? reps.slice(0, R.sets) : Array(R.sets).fill(reps); while (R.reps.length < R.sets) R.reps.push(R.reps[R.reps.length - 1] ?? lo); };
   const xs = exposures(id);
-  if (isCardio(id)) { const recent = xs.slice(-3); const sec = recent.length ? Math.max(...recent.flatMap(x => x.all)) : Math.max(600, lo); const last = recent[recent.length - 1]; R.kind = "cardio"; R.chip = "Cardio"; R.title = "Cardio"; fill(0, sec);
-    R.text = last ? `Last time ${Math.round(sec / 60)} min. Keep it easy to moderate; building toward 20 to 30 minutes works well alongside your lifting.` : "Start with 10 to 15 easy minutes."; return R; }
+  /* [CARDIO-1] cardio: build the time to 30 minutes (+2 min a session), then a little more incline (treadmill) or speed.
+     A session rated hard (or a rough day) is repeated. */
+  if (isCardio(id)) { R.kind = "cardio"; R.chip = "Cardio"; R.title = "Cardio"; const tm = /treadmill/i.test(id + " " + e.name); const last = xs[xs.length - 1];
+    if (!last) { fill(0, Math.max(600, lo)); R.cardio = {}; R.text = "Start with 10 to 15 easy minutes, at a pace where you can still talk in short sentences."; return R; }
+    /* the base is your best of the last 3 sessions (one short session doesn't reset it); time grows up to the top of the
+       range set for this exercise (tap its chip in the day to change it), then intensity grows, but only what you log */
+    const ls = last.h.sets.filter(s => s.ex === id), top = ls.reduce((a, s) => (Number(s.reps) || 0) > (Number(a.reps) || 0) ? s : a, ls[0]);
+    const best = Math.max(...xs.slice(-3).flatMap(x => x.all)), min = Math.max(1, Math.round(best / 60)), spd = Number(top.speed) || 0, inc = Number(top.incline) || 0, r1 = x => Math.round(x * 10) / 10;
+    const cap = Math.max(Math.round(hi / 60), min), incLogged = top.incline != null && top.incline !== "";
+    let tMin = min, tSpd = spd, tInc = inc, what;
+    if (last.rating === "hard" || (!last.ok && !(last.h.ready && last.h.ready.easy))) what = "Last time felt hard, so the same again today.";
+    else if (min < cap) { tMin = Math.min(cap, min + 2); what = `2 more minutes (${min} → ${tMin} min).`; }
+    else if (tm && incLogged && inc < 6) { tInc = r1(inc + 0.5); what = `You're at ${min} minutes: raise the incline a little (${inc}% → ${tInc}%).`; }
+    else if (spd > 0) { tSpd = r1(spd + 0.3); what = `Same time, a little faster (${spd} → ${tSpd} km/h).`; }
+    else what = `Same ${min} minutes. Note your speed${tm ? " and incline" : ""} next time so the coach can build on it.`;
+    fill(0, tMin * 60); R.cardio = { speed: tSpd || null, incline: tm && incLogged ? tInc : null, treadmill: tm };
+    R.text = `${what} Keep it at a pace where you can still talk in short sentences.`; return R; }
   if (!xs.length) { const relog = S.history.some(h => h.sets.some(s => s.ex === id)); R.kind = "first"; R.chip = "New"; R.title = relog ? "New way of logging" : "First session";
     fill(relog && e.unit === "plates" ? 0 : defaultLoad(id), lo);
     R.text = relog ? `New way of logging this one (${e.unit}). Start with ${e.unit === "plates" ? "the empty sled (0 plates)" : "a light load"} and log it; the coach works from these numbers next time.`
@@ -1981,7 +2016,7 @@ function coachExRaw(id, opts){
     R.text = `${ns} set${ns > 1 ? "s" : ""} at ${loaded ? loadTxt(e, last.L) : "your usual level"}, stopping 3 to 4 reps early. Back to normal after the easy week.`; return R; }
   /* [CONS-2] first time back after a break: take the normal (pre-break) target and make it easier, never harder */
   const brk = opts.noBreak ? 0 : breakSince(last.date);
-  if (brk >= 10) { const N = coachExRaw(id, { noBreak: true }); if (!N || !N.reps.length || ["pain", "paused", "deload"].includes(N.kind)) return N;
+  if (brk >= 10) { const N = coachExRaw(id, { noBreak: true, noReady: true }); if (!N || !N.reps.length || ["pain", "paused", "deload"].includes(N.kind)) return N;
     R.kind = "return"; R.chip = "Welcome back"; R.title = "Welcome back";
     if (brk >= 21) { R.sets = Math.max(1, N.sets - 1); R.loads = N.loads.slice(0, R.sets).map(l => loaded ? Math.max(stepDown(e, l), floorStep(e, l * 0.8)) : l); R.reps = N.reps.slice(0, R.sets).map(v => Math.min(hi, v));
       R.text = `First time in ${brk} days: ${loaded ? "a little lighter" : "an easier pace"}, one set fewer, and build back up over the week. Size and strength come back quickly.`; }
@@ -1993,7 +2028,7 @@ function coachExRaw(id, opts){
     R.rir = "Stop each set with 2 to 3 reps left while you learn it."; R.text = `Still learning this one, so repeat ${loaded ? loadTxt(e, last.L) : "it"} and aim for the same reps with clean form. Progress starts after 2 baseline sessions.`; return R; }
 
   /* last session was a rough day (low energy, or pain elsewhere): repeat it; never go up from an older session [PAIN-2, GEN-1] */
-  if (!last.ok) { R.loads = last.ws.slice(0, n).map(s => loaded ? numW(s) : 0); R.reps = last.ws.slice(0, n).map(s => Math.min(hi, repsOf(s)));
+  if (!last.ok && !(last.h.ready && last.h.ready.easy)) { R.loads = last.ws.slice(0, n).map(s => loaded ? numW(s) : 0); R.reps = last.ws.slice(0, n).map(s => Math.min(hi, repsOf(s)));
     while (R.reps.length < n) { R.loads.push(R.loads[R.loads.length - 1] ?? last.L); R.reps.push(R.reps[R.reps.length - 1] ?? lo); }
     R.kind = "repeat"; R.chip = "Repeat"; R.title = "Repeat last time"; R.text = "Last session was a rough day (low energy or pain), so repeat those numbers today rather than going up."; return R; }
 
@@ -2073,7 +2108,7 @@ function coachExRaw(id, opts){
 }
 /* one-line summary of a target, e.g. "5 kg × 15 · 15 · 14" or "set 1: 7.5 kg × 9 · then 5 kg × 15 · 15" */
 function targetLine(T, e){
-  if (!T || !T.reps.length) return ""; if (T.kind === "cardio") return `${Math.round(T.reps[0] / 60)} min`;
+  if (!T || !T.reps.length) return ""; if (T.kind === "cardio") { const c = T.cardio || {}; return `${Math.round(T.reps[0] / 60)} min${c.speed ? ` · ${c.speed} km/h` : ""}${c.incline ? ` · ${c.incline}% incline` : ""}`; }
   const unit = e.unit === "seconds" ? " s" : ""; const uniform = T.loads.every(l => l === T.loads[0]);
   if (!LOADED.includes(e.unit)) return `${T.reps.join(" · ")}${unit}${e.unit === "bodyweight" ? " reps" : ""}`;
   if (uniform) return `${loadTxt(e, T.loads[0])} × ${T.reps.join(" · ")}`;
@@ -2087,7 +2122,7 @@ function tipFor(id, dayNo){ const T = coachEx(id); if (!T) return { kind: "none"
 /* Every 2 weeks the last set of a one-arm exercise is a "check set": both arms go to 1 rep short of failure. */
 /* not on a session where going near failure is wrong: pain, easy week, first session back, baseline, back care, warnings */
 function needCheck(id, T){ const e = EX[id]; if (!e || !e.unilateral) return false;
-  if (T && ["pain", "deload", "return", "first", "learn", "paused", "repeat"].includes(T.kind)) return false; if (backCareOn() || urgentActive()) return false;
+  if (T && ["pain", "deload", "return", "first", "learn", "paused", "repeat", "easy"].includes(T.kind)) return false; if (backCareOn() || urgentActive()) return false;
   return !S.history.some(h => daysAgo(h.date) < 14 && h.sets.some(s => s.ex === id && s.check)); }
 function lrInfo(){
   const out = []; Object.keys(EX).forEach(id => { const e = EX[id]; if (!e.unilateral) return;
@@ -2100,8 +2135,8 @@ function lrInfo(){
 }
 /* what the coach would say next time if the sets logged so far were saved now (used right after rating an exercise) */
 function previewNext(id){ const A = S.active; if (!A) return null;
-  const h = { id: -1, date: new Date().toISOString(), dayId: A.dayId, sets: realSets(A.sets[id]).map((s, i) => ({ ...s, set: i + 1 })), setSkips: { [id]: (A.sets[id] || []).filter(s => s.skip).length }, rating: { [id]: A.rating[id] }, feedback: {} };
-  S.history.push(h); coachCacheClear(); try { return coachExRaw(id, { noBreak: true }); } finally { S.history.pop(); coachCacheClear(); } }
+  const h = { ...(A.ready && !A.backdate && !A.editId ? { ready: A.ready } : {}), id: -1, date: new Date().toISOString(), dayId: A.dayId, sets: realSets(A.sets[id]).map((s, i) => ({ ...s, set: i + 1 })), setSkips: { [id]: (A.sets[id] || []).filter(s => s.skip).length }, rating: { [id]: A.rating[id] }, feedback: {} };
+  S.history.push(h); coachCacheClear(); try { return coachExRaw(id, { noBreak: true, noReady: true }); } finally { S.history.pop(); coachCacheClear(); } }
 
 /* ---------- weekly consistency [CONS-1] ---------- */
 function weekDone(back = 0){ const mon = dayStart(new Date()); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7) - 7 * back); const end = new Date(mon); end.setDate(mon.getDate() + 7);
@@ -2193,6 +2228,12 @@ function coachCards(){
   const girth = (S.measurements || []).filter(m => m.armR || m.armF || m.chest || m.waist || m.thigh); const lastG = girth.length ? girth[girth.length - 1] : null;
   if (!lastG || daysAgo(lastG.date) >= 28) add("measure", 7, "", "Time for your monthly measurements", "Measure arms, chest, waist and thigh before training, not after (a pump adds size). Take 2 readings of each and log the average.", [{ label: "Open Profile", on: "go('profile')" }]);
   const ws = (S.measurements || []).filter(m => Number(m.weight) > 0); if (!ws.length || daysAgo(ws[ws.length - 1].date) > 14) add("weigh", 7.2, "", "Weigh in a few mornings", "Weigh yourself 3 or more mornings a week (after the toilet, before eating). The coach uses the 7-day average, so daily ups and downs don't matter.", [{ label: "Log weight", on: "go('profile')" }]);
+  /* [GOAL-1] food for the goal, from the weight trend; [CHECKIN-1] the weekly check-in on Sunday and Monday */
+  { const g = goalType(), ga = goalAdvice();
+    if (!g && S.history.length >= 6) add("goal-set", 4, "", "What is your goal right now?", "Building muscle, losing fat or keeping your weight? The coach uses it to tell you when to eat a bit more or less.", [{ label: "Set my goal", on: "goalSheet()" }]);
+    else if (ga && ga.status !== "ok") add(`goal-${g}-${ga.status}-${weekKey(0)}`, 3, ga.status === "need" ? "" : "amber", ga.title, ga.text, [{ label: "Change goal", on: "goalSheet()" }]); }
+  { const dow = new Date().getDay(), wk = dow === 1 ? weekKey(1) : weekKey(0);
+    if ((dow === 0 || dow === 1) && S.history.some(h => daysAgo(h.date) <= 7) && !(S.checkins || {})[wk]) add("checkin-" + wk, 2, "teal", "Weekly check-in", "Two questions and a summary of your week, ready to send to your trainer.", [{ label: "Open check-in", cls: "primary", on: "checkInSheet()" }]); }
   return cards;
 }
 /* hidden cards stay hidden for 7 days; red safety cards (keyed by the session that triggered them) stay hidden for good */
@@ -2200,6 +2241,69 @@ function visibleCards(){ const d = coachS().dismissed; return coachCards().filte
 function coachDismiss(k){ coachS().dismissed[k] = today(); save(); render(); }
 function coachStartDeload(){ const d = new Date(); d.setDate(d.getDate() + 6); const c = coachS(); c.deloadUntil = ymd(d); c.deloads = (c.deloads || []).concat([{ from: today(), until: ymd(d) }]); save(); render(); toast("Easy week started"); }
 function coachEndDeload(){ const c = coachS(); if (c.deloads && c.deloads.length) c.deloads[c.deloads.length - 1].until = today(); delete c.deloadUntil; save(); render(); toast("Back to normal targets"); }
+/* ---------- [GOAL-1] goal-aware food advice from the weight trend ---------- */
+function goalType(){ return S.settings.goalType || ""; }
+const GOALS = { build: "Build muscle", lose: "Lose fat", maintain: "Keep my weight" };
+function goalSheet(){ sheetKey("goal", () => goalSheet()); const g = goalType();
+  modal(`<h2>Your goal</h2><p class="small" style="margin:6px 0 14px">The coach compares your weigh-in trend with this goal and tells you when to eat a bit more or less. Weigh in 2 to 3 mornings a week (Progress, Measurements).</p>
+  <div class="stack">${Object.entries(GOALS).map(([k, l]) => `<button class="btn block ${g === k ? "primary" : ""}" onclick="S.settings.goalType='${k}';save();sheetBack();render();toast('Goal: ${l}')">${l}</button>`).join("")}</div>
+  <div class="muted small" style="margin-top:10px">Build muscle: aim to gain about 0.1 to 0.3 kg a week. Lose fat: about 0.3 to 0.6 kg a week, with more protein. Keep my weight: within about 1 kg.</div>`); }
+/* kg per week from the weigh-ins of the last 5 weeks (least squares); needs 3 weigh-ins over 14+ days */
+function weightTrend(){ let ms = (S.measurements || []).filter(m => Number(m.weight) > 0 && daysAgo(m.date) <= 35).map(m => ({ t: dayStart(atNoon(m.date)) / DAY_MS, w: Number(m.weight) })).sort((a, b) => a.t - b.t);
+  /* a typo (6.95 for 69.5) is more than 15% away from the middle value: leave it out */
+  if (ms.length >= 3) { const med = [...ms].map(p => p.w).sort((a, b) => a - b)[Math.floor(ms.length / 2)]; ms = ms.filter(p => Math.abs(p.w - med) <= med * 0.15); }
+  if (ms.length < 3 || ms[ms.length - 1].t - ms[0].t < 14) return null; const n = ms.length, mt = ms.reduce((a, p) => a + p.t, 0) / n, mw = ms.reduce((a, p) => a + p.w, 0) / n;
+  const slope = ms.reduce((a, p) => a + (p.t - mt) * (p.w - mw), 0) / ms.reduce((a, p) => a + (p.t - mt) ** 2, 0); return { perWeek: Math.round(slope * 7 * 100) / 100, n, days: Math.round(ms[n - 1].t - ms[0].t) }; }
+function goalAdvice(){ const g = goalType(); if (!g) return null; const tr = weightTrend(), bw = bodyWeight();
+  if (!tr) return { status: "need", title: "Weigh in to tune your food", text: `For your goal (${GOALS[g].toLowerCase()}), the coach needs about 2 weeks of weigh-ins: 2 to 3 mornings a week, same scale, before breakfast.` };
+  const r = tr.perWeek, f = x => (x > 0 ? "+" : "") + x.toFixed(2), wk = `${f(r)} kg a week over ${tr.days} days`;
+  if (g === "build") { if (r < bw * 0.0008) return { status: "up", title: "Eat a little more", text: `Your weight is flat (${wk}). Muscle grows best with a small surplus: add about 200 kcal a day, for example a glass of milk and a banana, or 30 g of peanuts.` };
+    if (r > bw * 0.0075) return { status: "down", title: "Gaining a bit fast", text: `${wk}: faster than muscle can grow, so some is fat. Trim about 150 kcal a day, for example one fried or sweet snack less.` }; }
+  else if (g === "lose") { if (r > -bw * 0.003) return { status: "down", title: "Eat a little less", text: `Your weight is not going down yet (${wk}). Cut about 250 kcal a day, for example one roti less at dinner and no sugary drinks. Keep protein high.` };
+    if (r < -bw * 0.012) return { status: "up", title: "Losing fast", text: `${wk} is fast enough to cost muscle. Add about 150 kcal a day and keep protein at your goal.` }; }
+  else if (Math.abs(r) > bw * 0.004) return { status: r > 0 ? "down" : "up", title: r > 0 ? "Weight is creeping up" : "Weight is dropping", text: `${wk}. To keep your weight, ${r > 0 ? "trim" : "add"} about 150 kcal a day.` };
+  return { status: "ok", title: "On track", text: `${wk}: right for your goal.` }; }
+
+/* ---------- [CHECKIN-1] weekly check-in: two questions + a summary to send to the trainer ---------- */
+function weekKey(back){ const d = dayStart(new Date()); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * (back || 0)); return ymd(d); }
+function weekSummary(feel, note){ const H = S.history.filter(h => daysAgo(h.date) <= 6), D = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const from = new Date(); from.setDate(from.getDate() - 6); const L = [`*Gym week ${fmtDate(ymd(from) + "T12:00:00")} – ${fmtDate(today() + "T12:00:00")}* (${profile().name})`];
+  L.push(`Workouts: ${H.length} of ${trainingDays()} planned`); H.forEach(h => L.push(`• ${D[new Date(h.date).getDay()]}: ${histName(h)}${h.ready && h.ready.easy ? " (easy day)" : ""}`));
+  /* each exercise: this week's last session against the one before this week, only within the current routine
+     (a trainer's restart is not "lower"); exercises new to the routine are listed once, unchanged ones are counted */
+  const up = [], fresh = [], down = [], stuck = [], swaps = [], rs = routineSince(); let sameN = 0;
+  [...new Set(H.flatMap(h => h.sets.map(s => s.ex)))].filter(id => EX[id] && !isCardio(id)).forEach(id => { const xs = exposures(id), inW = xs.filter(x => daysAgo(x.date) <= 6); if (!inW.length) return;
+    const cur = inW[inW.length - 1], prev = xs[xs.indexOf(inW[0]) - 1], e = EX[id], nm = exName(id);
+    if (cur.h.ready && cur.h.ready.easy) { sameN++; }   /* an easy day is lighter on purpose: not "lower" */
+    else if (!prev || (rs && dkey(prev.h) < rs)) fresh.push(nm); else if (cur.L > prev.L) up.push(`${nm} ${loadTxt(e, prev.L)} → ${loadTxt(e, cur.L)}`); else if (cur.L < prev.L) down.push(`${nm} (lighter: ${loadTxt(e, cur.L)})`);
+    else { const a = sumR(cur.reps), b = sumR(prev.reps.slice(0, cur.reps.length)); if (a > b) up.push(`${nm} +${a - b} rep${a - b > 1 ? "s" : ""}`); else if (a < b) down.push(`${nm} (${b - a} fewer reps)`); else sameN++; }
+    const T = coachEx(id); if (T && T.kind === "stall") stuck.push(`${nm} (${T.chip})`); if (T && T.swap) swaps.push(`${nm} → ${exName(T.swap.to)}`); });
+  if (up.length) L.push(`*Went up:* ${up.join("; ")}`); if (down.length) L.push(`*Lower:* ${down.join("; ")}`); if (sameN) L.push(`*Same as before:* ${sameN} exercise${sameN > 1 ? "s" : ""}`);
+  if (fresh.length) L.push(`*New in the routine (baseline):* ${fresh.slice(0, 8).join(", ")}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ""}`);
+  if (stuck.length) L.push(`*Stuck:* ${stuck.join("; ")}`); if (swaps.length) L.push(`*Coach suggests a swap:* ${swaps.join("; ")}`);
+  const sk = H.reduce((n, h) => n + Object.values(h.setSkips || {}).reduce((a, b) => a + b, 0), 0), skx = H.reduce((n, h) => n + (h.skipped || []).length, 0); if (sk || skx) L.push(`*Skipped:* ${[sk ? `${sk} set${sk > 1 ? "s" : ""}` : "", skx ? `${skx} exercise${skx > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}`);
+  const pn = H.filter(h => h.feedback && h.feedback.pain && h.feedback.pain !== "None").map(h => `${h.feedback.pain}${(h.feedback.where || []).length ? " (" + h.feedback.where.join(", ") + ")" : ""} on ${D[new Date(h.date).getDay()]}`); if (pn.length) L.push(`*Pain/soreness:* ${pn.join("; ")}`);
+  const cm = H.flatMap(h => h.sets.filter(s => isCardio(s.ex))).reduce((n, s) => n + (Number(s.reps) || 0), 0); if (cm) L.push(`*Cardio:* ${Math.round(cm / 60)} min`);
+  const ps = proteinStatus(); if (ps.avg != null) L.push(`*Protein:* about ${ps.avg} g a day (goal ${ps.t} g, ${ps.days} day${ps.days === 1 ? "" : "s"} logged)`);
+  const wm = (S.measurements || []).filter(m => Number(m.weight) > 0 && daysAgo(m.date) <= 6).sort((a, b) => String(a.date).localeCompare(String(b.date))); if (wm.length) L.push(`*Weight:* ${wm[wm.length - 1].weight} kg${goalType() ? ` (goal: ${GOALS[goalType()].toLowerCase()})` : ""}`);
+  if (feel) L.push(`*How the week felt:* ${feel}/5`); if (note && note.trim()) L.push(`*Note:* ${note.trim()}`);
+  return L.join("\n"); }
+function checkInSheet(){ sheetKey("checkin", () => checkInSheet()); const dow = new Date().getDay(), wk = dow === 1 ? weekKey(1) : weekKey(0), c = (S.checkins || {})[wk] || {};
+  modal(`<h2>Weekly check-in</h2><p class="small" style="margin:6px 0 12px">Two questions, then send the summary to your trainer.</p>
+  <div class="field"><label>How did the week feel? (1 = awful, 5 = great)</label><div class="seg" id="ciFeel">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-v="${n}" class="${String(c.feel || 3) === String(n) ? "on" : ""}" onclick="segPick(this);ciPreview()">${n}</button>`).join("")}</div></div>
+  <div class="field"><label>Anything to tell or ask your trainer?</label><textarea id="ciNote" rows="2" maxlength="300" oninput="ciPreview()" placeholder="e.g. Left shoulder felt tight on presses">${esc(c.note || "")}</textarea></div>
+  <pre id="ciText" class="cipre"></pre>
+  <div class="grid2" style="margin-top:12px"><button class="btn primary" onclick="ciSend('share')">Share…</button><button class="btn" onclick="ciSend('wa')">WhatsApp</button></div>
+  <button class="btn ghost block sm" style="margin-top:8px" onclick="ciSend('copy')">Copy text</button>`); ciPreview(); }
+function ciVals(){ return { feel: Number(document.querySelector("#ciFeel .on")?.dataset.v) || null, note: (document.getElementById("ciNote")?.value || "").trim() }; }
+function ciPreview(){ const el = document.getElementById("ciText"); if (!el) return; const v = ciVals(); el.textContent = weekSummary(v.feel, v.note); }
+async function ciSend(how){ const v = ciVals(), text = weekSummary(v.feel, v.note), dow = new Date().getDay(), wk = dow === 1 ? weekKey(1) : weekKey(0);
+  S.checkins = { ...(S.checkins || {}), [wk]: { feel: v.feel, note: v.note, at: today() } }; save();
+  try { if (how === "share" && navigator.share) { await navigator.share({ text }); toast("Check-in shared"); }
+    else if (how === "wa" || (how === "share" && !navigator.share)) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); }
+    else { await navigator.clipboard.writeText(text); toast("Copied. Paste it into your chat with your trainer."); } }
+  catch (e) { if (!(e && e.name === "AbortError")) { try { await navigator.clipboard.writeText(text); toast("Copied instead. Paste it into your chat."); } catch (x) { toast("Could not share or copy"); } } }
+  renderPreserve(); }
 function coachSetProtein(g){ S.settings.protein = g; save(); render(); toast(`Protein goal set to ${g} g`); }
 function coachAddon(dayId, ex){ addToDay(dayId, ex); render(); }
 function cardHtml(c){
@@ -2226,6 +2330,7 @@ function coachReview(){
   <div class="muted small" style="margin:-4px 0 12px">Stalls and dips are judged from your current routine${routineSince() ? `, started ${fmtDate(routineSince() + "T12:00:00")}` : ""}. <a href="#" onclick="routineSheet();return false" style="color:inherit">Change</a></div>
   <div class="card" style="overflow:auto"><table><tr><th>Muscle</th><th class="num">7 days</th><th class="num">week before</th><th></th></tr>${rows}</table>${cardio ? `<div class="muted small" style="margin-top:8px">Cardio: ${Math.round(cardio / 60)} min in the last 7 days.</div>` : ""}</div>
   <div class="grid2"><div class="card tight"><div class="muted small">This week</div><b style="font-size:22px">${weekDone(0)} / ${planned}</b><div class="muted small">last week ${weekDone(1)}</div></div><div class="card tight"><div class="muted small">Protein (7-day avg)</div><b style="font-size:22px">${ps.avg ?? "–"}${ps.avg != null ? " g" : ""}</b><div class="muted small">goal ${ps.t} g · ${ps.days} day${ps.days === 1 ? "" : "s"} logged</div></div></div>
+  <button class="btn primary block" style="margin-top:4px" onclick="checkInSheet()">Weekly check-in for your trainer</button>
   <div class="sec" style="margin-top:16px"><h2 style="font-size:17px">Everything the coach noticed</h2></div>
   <div class="stack">${cards.length ? cards.map(cardHtml).join("") : '<div class="muted small">Nothing to flag. Keep going.</div>'}</div>
   <details style="margin-top:14px"><summary>Safety: soreness vs pain</summary><div class="body small"><p>Soreness is a dull ache in the trained muscle that peaks 1 to 3 days later and fades in 3 to 5 days: train as planned. Pain is sharp, near a joint, or during a movement: stop that exercise for today. Get medical help urgently for numbness around the groin or inner thighs, bladder or bowel changes, or new leg weakness. See a doctor soon for back pain with fever, night pain, after a fall, or if it is not improving after 4 to 6 weeks. This app does not diagnose anything.</p></div></details>`);
@@ -2358,6 +2463,34 @@ function startWorkout(dayId, backdate){
   if(S.active){ ask("A workout is already in progress","Discard it and start a new one? Its sets will not be saved.",[{label:"Discard and start new",cls:"danger",fn:()=>{S.active=null;startWorkout(dayId, backdate);}},{label:"Continue the current workout",cls:"primary",fn:()=>go("workout")}]); return; }
   S.active={dayId, start:Date.now(), i:0, sets:{}, rating:{}, notes:"", skipped:[], backdate: backdate&&backdate!==today() ? backdate : null}; save(); go("workout");
 }
+/* [READY-1] three taps before the first set; 2 or more rough answers make it an easy day */
+/* shown on the first exercise until answered or skipped (it stays while you log sets there, so the page doesn't jump) */
+function readyCard(){ const A=S.active; if(!A||A.backdate||A.editId||A.ready||A.readySkip||A.i!==0) return "";
+  const seg=(id,opts,def)=>`<div class="seg" id="${id}">${opts.map(([v,l])=>`<button type="button" data-v="${v}" class="${v===def?"on":""}" onclick="segPick(this)">${l}</button>`).join("")}</div>`;
+  return `<div class="card" id="readyCard"><h3 style="margin-bottom:4px">How are you today?</h3><div class="muted small" style="margin-bottom:12px">On a rough day the coach makes today lighter, so you still train without digging a hole.</div>
+   <div class="field"><label>Sleep last night</label>${seg("rdSleep",[["good","Good"],["ok","OK"],["poor","Poor"]],"good")}</div>
+   <div class="field"><label>Soreness</label>${seg("rdSore",[["none","None"],["some","Some"],["lot","A lot"]],"none")}</div>
+   <div class="field"><label>Energy</label>${seg("rdEnergy",[["high","High"],["normal","Normal"],["low","Low"]],"normal")}</div>
+   <div class="grid2"><button class="btn ghost" onclick="S.active.readySkip=true;save();render()">Skip</button><button class="btn primary" onclick="saveReady()">Done</button></div></div>`; }
+function saveReady(){ const A=S.active; if(!A) return; const v=id=>document.querySelector(`#${id} .on`)?.dataset.v; const r={sleep:v("rdSleep")||"good",sore:v("rdSore")||"none",energy:v("rdEnergy")||"normal"};
+  const bad=(r.sleep==="poor")+(r.sore==="lot")+(r.energy==="low"); r.easy=bad>=2; r.strong=r.sleep==="good"&&r.sore==="none"&&r.energy==="high"; A.ready=r; save(); renderPreserve();
+  toast(r.easy?"Easy day: today's targets are lighter":r.strong?"Feeling strong: go for it":bad?"Noted. Normal targets; listen to your body":"Normal day"); }
+function toggleEasy(){ const A=S.active; if(!A) return; const r={...(A.ready||{})}; r.easy=!r.easy; r.manual=true; if(r.easy) r.strong=false; A.ready=r; save(); renderPreserve(); }
+function readyBanner(){ const A=S.active; if(!A||A.backdate||A.editId||!A.ready) return ""; return A.ready.easy
+  ? `<div class="note teal" style="margin-bottom:12px"><b>Easy day.</b> One set fewer, no increases, stop 2 to 3 reps early. <a href="#" onclick="toggleEasy();return false">Switch to normal</a></div>`
+  : `<div class="muted small" style="margin:-4px 0 10px">Feeling worse than you thought? <a href="#" onclick="toggleEasy();return false">Make today an easy day</a></div>`; }
+/* [WARMUP-1] warm-up sets before the first loaded exercise of the day (and the big machine lifts): about 50% x 10, then 75% x 5. Not logged. */
+function warmupPlan(e, L){ if(!(L>0)) return []; let ws;
+  if(e.unit==="kg"){ const lad=isDb(e)?dbLadder():null, fl=x=>lad?([...lad].reverse().find(v=>v<=x+1e-9)||0):Math.floor(x/2.5)*2.5; ws=[{w:fl(L*0.5),r:10},{w:fl(L*0.75),r:5}]; }
+  else ws=[{w:Math.floor(L*0.5),r:10},{w:Math.floor(L*0.75),r:5}];
+  const out=[]; ws.forEach(x=>{ if(x.w>0&&x.w<L&&!out.some(y=>y.w===x.w)) out.push(x); }); return out; }
+/* stays for the whole exercise, so the page doesn't jump when set 1 is logged */
+function warmupCard(id, e, T, done){ if(!T||!T.loads||!T.loads.length||!LOADED.includes(e.unit)||isCardio(id)) return "";
+  const A=S.active, list=dayExercises(PROGRAM.find(p=>p.id===A.dayId)), first=list.find(x=>EX[x]&&LOADED.includes(EX[x].unit)&&!isCardio(x));
+  if(id!==first&&!isCompound(id)) return ""; const L=Math.max(...T.loads.filter(x=>x>0)); if(!(L>0)) return ""; const ws=warmupPlan(e,L);
+  return `<div class="card tight warmup"><b>Warm up first</b><div class="small" style="margin-top:4px">${ws.length?ws.map(x=>`<span class="nowrap">${esc(loadTxt(e,x.w))} × ${x.r}</span>`).join(" · ")+", about 60 s rest between":`1 easy set of 12 with the lightest ${e.unit==="kg"?"dumbbells":"setting"}`}, then start set 1. Warm-up sets are not logged.</div></div>`; }
+function startWorkoutEnd_(){
+}
 function vWorkout(){
   if(!S.active) return `<h1 style="margin-bottom:6px">Workout</h1>
    ${S.settings.program==="improved"?`<div class="seg" style="margin-bottom:12px">${Object.values(PROGRAMS).map(pr=>`<button class="${S.settings.program===pr.key?"on":""}" onclick="setProgram('${pr.key}')">${esc(pr.name)}</button>`).join("")}</div>`:""}
@@ -2391,7 +2524,9 @@ function vWorkout(){
   const tgt = e.timed ? `${e.repMin} to ${e.repMax} s` : `${e.repMin}${e.repMax!==e.repMin?" to "+e.repMax:""} reps`;
   const wk=weakSide(), chk=e.unilateral&&done.length===nSets-1&&needCheck(id,T), cardio=isCardio(id);
   const repField = e.unilateral ? `${chk?`<div class="note teal" style="margin-bottom:10px"><b>Check set</b><div class="small">Last set: do as many good reps as you can with each arm (stop 1 short of failure) and enter both. The coach uses it to track your left/right balance.</div></div>`:""}<div class="lr"><div><label>Left reps${wk==="left"?" (do first)":wk==="right"?" (match right)":""}</label>${step("rl",defR,-1,1,'type="number" min="0" inputmode="numeric"')}</div><div><label>Right reps${wk==="right"?" (do first)":wk==="left"?" (match left)":""}</label>${step("rr",defR,-1,1,'type="number" min="0" inputmode="numeric"')}</div></div>`
-    : cardio ? `<div><label>Minutes</label>${step("r",Math.max(1,Math.round(defR/60)),-1,1,'type="number" min="0" inputmode="numeric"')}</div>`
+    : cardio ? (()=>{ const c=(T&&T.cardio)||{}, lc=(last&&last.sets[0])||{}, tm=c.treadmill??/treadmill/i.test(id+" "+e.name), f=(k,lbl,v,st,dec)=>`<div><label>${lbl}</label>${step(k,v??"",-st,st,`type="number" min="0" step="${st}" inputmode="decimal" placeholder="–"`)}</div>`;
+      return `<div><label>Minutes</label>${step("r",Math.max(1,Math.round(defR/60)),-1,1,'type="number" min="0" inputmode="numeric"')}</div>
+      <details class="cdet" ${c.speed||lc.speed||c.incline||lc.incline?"open":""}><summary>Speed${tm?", incline":""} and distance (optional)</summary><div class="stack" style="margin-top:10px">${f("cSpd","Speed (km/h)",c.speed||lc.speed,0.5)}${tm?f("cInc","Incline (%)",c.incline??lc.incline,0.5):""}${f("cDist","Distance (km)","",0.5)}</div></details>`; })()
     : e.timed ? `<div><label>Seconds held</label>${step("r",defR,-5,5,'type="number" min="0" inputmode="numeric"')}</div>`
     : `<div><label>Reps (target ${tgt})</label>${step("r",defR,-1,1,'type="number" min="0" inputmode="numeric"')}${quick.length>1?`<div class="quickreps">${quick.map(n=>`<button type="button" class="btn sm ghost" onclick="setVal('r',${n})">${n}</button>`).join("")}</div>`:""}</div>`;
   return `${staleActive()?`<div class="note amber" style="margin-bottom:10px">This workout has been open since ${fmtDate(new Date(lastActivity(A)).toISOString())}. Carry on, or <a href="#" onclick="finishStale();return false"><b>finish and save it</b></a> for that day.</div>`:""}${A.editId?`<div class="note amber" style="margin-bottom:10px">Editing the saved workout from ${fmtDate(A.backdate+"T12:00:00")}. Saving will replace it.</div>`:A.backdate?`<div class="note amber" style="margin-bottom:10px">Logging a past workout for ${fmtDate(A.backdate+"T12:00:00")}.</div>`:""}<div class="row between" style="margin-bottom:6px"><span class="muted">Day ${day.id}: ${esc(day.short)}</span><span class="muted">Exercise ${A.i+1} of ${list.length}</span></div>
@@ -2402,7 +2537,7 @@ function vWorkout(){
   <details><summary>How to do it</summary><div class="body"><div class="muted" style="margin-bottom:6px">Equipment: ${esc(e.equipment)}</div><ol class="plain">${e.instructions.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>${e.mistakes.length?`<div style="margin-top:10px;font-weight:600">Common mistakes</div><ul class="plain">${e.mistakes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}${e.tips.length?`<div style="margin-top:10px;font-weight:600">Tips</div><ul class="plain">${e.tips.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}</div></details>
   ${e.safety?`<div class="note red" style="margin-bottom:12px">${esc(e.safety)}</div>`:""}
   ${e.unilateral||e.unilateralNote?`<div class="note" style="margin-bottom:12px">${e.unilateral?(weakSide()==="right"?"Start with your right (weaker) arm. The left arm does the same number of reps, no extra, no momentum.":weakSide()==="none"?"Same reps on both arms, controlled, no momentum.":"Start with your left (weaker) arm. The right arm does the same number of reps, no extra, no momentum."):esc(e.unilateralNote)}</div>`:""}
-  ${coachBox(T,e)}
+  ${readyCard()}${readyBanner()}${warmupCard(id,e,T,done)}${coachBox(T,e)}
   ${last?`<div class="card tight" style="cursor:pointer" onclick="exTrendSheet('${id}')"><div class="row between"><span class="muted">Last time (${fmtDate(last.date)}${last.rating?", felt "+last.rating:""})</span><span class="muted small nowrap">All sessions ›</span></div><div style="margin-top:4px">${last.sets.map(s=>`<span class="nowrap">${esc(setLabel(s))}</span>`).join(" · ")}</div></div>`:`<div class="card tight muted">First time logging this exercise. Pick a weight you can control for ${e.repMin} clean reps with 2 or 3 reps left in the tank.</div>`}
   ${finishedEx ? `<div class="card"><h3 style="margin-bottom:10px">How did that feel?</h3><div class="rate">${["easy","good","hard"].map(r=>`<button class="${A.rating[id]===r?"on":""}" onclick="rate('${id}','${r}')">${r[0].toUpperCase()+r.slice(1)}</button>`).join("")}</div>
      ${A.rating[id]?`<div class="note teal" style="margin-top:12px">${esc(suggestion(id,done,A.rating[id]))}</div>`:'<div class="muted" style="margin-top:10px">Rate the exercise to get a progression suggestion.</div>'}
@@ -2433,7 +2568,8 @@ function completeSet(id){
     else if(weakSide()==="none"){ s.repsL=l; s.repsR=r||l; s.reps=Math.min(l, r||l); }
     else if(weakSide()==="right"){ const rr=r||l; s.repsR=rr; s.repsL=Math.min(l, rr); if(l>rr) toast(`Left recorded as ${rr} to match the right arm.`); s.reps=s.repsR; }
     else { s.repsL=l; s.repsR=Math.min(l, r||l); if(r>l) toast(`Right recorded as ${l} to match the left arm.`); s.reps=s.repsL; } }
-  else { const r=Number(document.getElementById("r").value); if(!r){toast(isCardio(id)?"Enter minutes":e.timed?"Enter seconds held":"Enter reps completed");return;} s.reps=isCardio(id)?r*60:r; }
+  else { const r=Number(document.getElementById("r").value); if(!r){toast(isCardio(id)?"Enter minutes":e.timed?"Enter seconds held":"Enter reps completed");return;} s.reps=isCardio(id)?r*60:r;
+    if(isCardio(id)){ const g=k=>{ const v=Number(document.getElementById(k)?.value); return v>0?Math.round(v*10)/10:null; }; const sp=g("cSpd"), ic=g("cInc"), ds=g("cDist"); if(sp) s.speed=sp; if(ic!=null) s.incline=ic; if(ds) s.dist=ds; } }
   (S.active.sets[id]=S.active.sets[id]||[]).push(s); if(navigator.vibrate) navigator.vibrate(30);
   if(e.unit!=="bodyweight") S.weights[id]={w};
   save(); render();
@@ -2538,7 +2674,8 @@ function saveWorkout(){
   const latest=S.history.length?Math.max(...S.history.map(h=>new Date(h.date).getTime())):0;
   /* remember the first session trained under reset advice, per exercise: the swap suggestion counts 4 weeks from it */
   if(!isPast){ const rs=(coachS().resets=coachS().resets||{}); [...new Set(sets.map(s=>s.ex))].forEach(id=>{ const T=coachEx(id); if(T&&T.resetAdvice&&T.stall&&T.stall.since&&!(rs[id]&&rs[id]>=ymd(T.stall.since))) rs[id]=ymd(new Date(when)); }); }
-  S.history.push({ id:Date.now(), date:when, dayId:day.id, dayName:day.name, duration:isPast?0:activeMinutes(A), sets, ...skx, rating:A.rating, skipped:A.skipped, prs:isPast?[]:findPRs(A.sets), feedback });
+  const readyX = !isPast && A.ready ? { ready:A.ready } : {};
+  S.history.push({ ...readyX, id:Date.now(), date:when, dayId:day.id, dayName:day.name, duration:isPast?0:activeMinutes(A), sets, ...skx, rating:A.rating, skipped:A.skipped, prs:isPast?[]:findPRs(A.sets), feedback });
   if((!isPast&&!stale) || new Date(when).getTime()>latest) S.settings.nextDay = nextInRotation(day.id);
   S.active=null; sortHistory(); save(); toast(isPast?"Past workout saved":"Workout saved"); go("home");
   if(!isPast){ const h=S.history.reduce((a,b)=>a&&a.id>b.id?a:b,null); if(h) setTimeout(()=>debriefSheet(h.id),300); }
@@ -2550,23 +2687,72 @@ function confetti(){ if(REDUCE||document.querySelector(".confetti")) return; con
    discarded or restarted, the timer is stopped instead of flashing GO on Home. Timers started without a workout have no owner. */
 let T={end:0,left:0,total:0,iv:null,paused:false,hide:null,owner:null};
 const TKEY="gym_rest_timer"; // this device only, never synced to the cloud
-function saveT(){ try{ localStorage.setItem(TKEY,JSON.stringify({end:T.end,left:T.left,total:T.total,paused:T.paused,owner:T.owner})); }catch(e){} }
+function saveT(){ try{ localStorage.setItem(TKEY,JSON.stringify({end:T.end,left:T.left,total:T.total,paused:T.paused,owner:T.owner,pn:(typeof PUSH!=="undefined"&&PUSH.nonce)||null})); }catch(e){} }
 function clearT(){ try{ localStorage.removeItem(TKEY); }catch(e){} }
 function timerOrphaned(){ return T.owner!=null && (!S.active || S.active.start!==T.owner); }
-function openTimer(sec){ unlockAudio(); clearTimeout(T.hide); document.querySelector(".goflash")?.remove(); T.total=sec; T.left=sec; T.paused=false; T.end=Date.now()+sec*1000; T.owner=S.active?S.active.start:null; T.needTap=false; saveT(); startTimer(); }
+function openTimer(sec){ unlockAudio(); clearTimeout(T.hide); document.querySelector(".goflash")?.remove(); T.total=sec; T.left=sec; T.paused=false; T.end=Date.now()+sec*1000; T.owner=S.active?S.active.start:null; T.needTap=false; saveT(); startTimer(); pushSchedule(T.end); }
 function startTimer(){ clearInterval(T.iv); T.iv=setInterval(tick,250); tick(); }
 /* Outside a workout the page makes room for the pill; keep what is under your finger in the same place when that space changes. */
 function setRestPad(on){ const b=document.body; if(b.classList.contains("has-rest")===on) return; const a=document.getElementById("app"); const p0=parseFloat(getComputedStyle(a).paddingTop)||0; b.classList.toggle("has-rest",on); const d=(parseFloat(getComputedStyle(a).paddingTop)||0)-p0; if(d&&window.scrollY>0) window.scrollBy(0,d); }
-function stopTimer(){ clearInterval(T.iv); T.iv=null; clearTimeout(T.hide); T.left=0; T.paused=false; T.owner=null; clearT(); setRestPad(false); const el=document.getElementById("restbar"); if(el){ el.innerHTML=""; delete el.dataset.mode; } }
-function toggleTimer(){ unlockAudio(); if(T.paused){ T.paused=false; T.end=Date.now()+T.left*1000; startTimer(); } else { T.left=Math.max(0,Math.ceil((T.end-Date.now())/1000)); T.paused=true; clearInterval(T.iv); T.iv=null; drawTimer(); } saveT(); }
-function addTimer(s){ unlockAudio(); if(T.paused) T.left=Math.max(5,T.left+s); else T.end=Math.max(Date.now()+5000,T.end+s*1000); T.total=Math.max(1,T.total+s); saveT(); if(T.paused) drawTimer(); else tick(); }
+function stopTimer(){ pushCancel(); clearInterval(T.iv); T.iv=null; clearTimeout(T.hide); T.left=0; T.paused=false; T.owner=null; clearT(); setRestPad(false); const el=document.getElementById("restbar"); if(el){ el.innerHTML=""; delete el.dataset.mode; } }
+function toggleTimer(){ unlockAudio(); if(T.paused){ T.paused=false; T.end=Date.now()+T.left*1000; startTimer(); pushSchedule(T.end); } else { T.left=Math.max(0,Math.ceil((T.end-Date.now())/1000)); T.paused=true; clearInterval(T.iv); T.iv=null; drawTimer(); pushCancel(); } saveT(); }
+function addTimer(s){ unlockAudio(); if(T.paused) T.left=Math.max(5,T.left+s); else { T.end=Math.max(Date.now()+5000,T.end+s*1000); pushSchedule(T.end); } T.total=Math.max(1,T.total+s); saveT(); if(T.paused) drawTimer(); else tick(); }
 /* Counts against the clock, so the time stays right even if the phone locks or you switch apps. */
 function tick(){ if(T.paused) return; const left=Math.ceil((T.end-Date.now())/1000); T.left=Math.max(0,left); drawTimer();
+  /* you are looking at the screen as the rest ends: the app beeps itself, so the lock-screen alert is called off */
+  if(PUSH.nonce && left<=3 && document.visibilityState==="visible") pushCancel();
+  if(left<=0) PUSH.nonce=null;
   if(left<=0){ clearInterval(T.iv); T.iv=null; clearT(); if(!timerOrphaned()){ beep(); goFlash(); if(navigator.vibrate) navigator.vibrate([200,100,200]); } clearTimeout(T.hide); T.hide=setTimeout(stopTimer,4000); } }
 /* If iOS reloaded the app while it was in the background, bring a running rest timer back. */
 function restoreTimer(){ try{ const t=JSON.parse(localStorage.getItem(TKEY)||"null"); if(!t) return; Object.assign(T,{end:t.end,left:t.left,total:t.total,paused:!!t.paused,owner:t.owner??null});
   if(timerOrphaned()){ stopTimer(); return; } if(T.paused){ drawTimer(); return; }
-  if(T.end>Date.now()){ T.needTap=!(AC&&AC.state==="running"); startTimer(); } else if(Date.now()-T.end<60000){ T.left=0; drawTimer(); T.hide=setTimeout(stopTimer,4000); clearT(); } else { T.owner=null; clearT(); } }catch(e){ clearT(); } }
+  if(T.end>Date.now()){ T.needTap=!(AC&&AC.state==="running"); if(pushOn()&&t.pn) PUSH.nonce=t.pn; startTimer(); } else if(Date.now()-T.end<60000){ T.left=0; drawTimer(); T.hide=setTimeout(stopTimer,4000); clearT(); } else { T.owner=null; clearT(); } }catch(e){ clearT(); } }
+/* ===================== LOCK-SCREEN REST ALERT =====================
+   When a rest starts, the Supabase function rest-push is asked to send a push at the end of the rest. If you are looking
+   at the app 3 s before the end, the alert is called off (the app beeps itself). Needs: cloud sync signed in, the app
+   opened from its Home Screen icon (iPhone, iOS 16.4+), and the one-time Supabase setup (folder supabase/ next to the app).
+   The push address is kept on this device only (localStorage), never synced. */
+const PUSH={nonce:null};
+const PUSH_SUB_KEY="gym_push_sub", PUSH_PUB_KEY="gym_push_key";
+function pushSub(){ try{ return JSON.parse(localStorage.getItem(PUSH_SUB_KEY)||"null"); }catch(e){ return null; } }
+function pushPub(){ try{ return localStorage.getItem(PUSH_PUB_KEY)||""; }catch(e){ return ""; } }
+function pushCapable(){ return "serviceWorker" in navigator && "PushManager" in window && typeof Notification!=="undefined"; }
+function pushOn(){ return !!pushSub() && sbSignedIn() && pushCapable() && Notification.permission==="granted"; }
+const pushUrl = () => sb().url.replace(/\/$/,"")+"/functions/v1/rest-push";
+async function pushFetch(body, retry=true){
+  const r=await fetch(pushUrl(),{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:sb().key,...(sb().access?{Authorization:"Bearer "+sb().access}:{})},body:JSON.stringify(body)});
+  if(r.status===401&&retry&&sb().refresh&&await sbRefresh()) return pushFetch(body,false); return r; }
+async function pushSchedule(endMs){ if(!pushOn()||!(endMs>Date.now()+4000)) return; const nonce=Math.random().toString(36).slice(2,12); PUSH.nonce=nonce; saveT();
+  try{ if((sb().expires||0) < Date.now()+120000) await sbRefresh();   /* a fresh sign-in token for the function */
+    if(PUSH.nonce!==nonce) return; const r=await pushFetch({action:"schedule", sub:pushSub(), fireAt:endMs, nonce});
+    if(r.status===410){ pushGone(); return; } if(PUSH.nonce===nonce) PUSH.err=r.ok?null:r.status; }catch(e){} }
+/* only this rest's alert is called off (by its id), so a late cancel never removes the next rest's alert */
+function pushCancel(){ const n=PUSH.nonce; if(!n) return; PUSH.nonce=null; saveT(); if(!sbSignedIn()) return; sbFetch(`/rest/v1/push_jobs?user_id=eq.${sb().uid}&nonce=eq.${encodeURIComponent(n)}`,{method:"DELETE",keepalive:true}).catch(()=>{}); }
+function pushGone(){ try{ localStorage.removeItem(PUSH_SUB_KEY); localStorage.removeItem("gym_push_subkey"); }catch(e){} PUSH.gone=true; PUSH.nonce=null;
+  navigator.serviceWorker&&navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(s=>s&&s.unsubscribe()).catch(()=>{}); renderPreserve(); }
+const b64uBytes = s => { s=s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="="; return Uint8Array.from(atob(s),c=>c.charCodeAt(0)); };
+/* the public key is fetched ahead of time, so the tap on "Turn on" can ask for permission straight away (iOS needs that) */
+async function pushPrefetch(){ if(!pushCapable()||!sbSignedIn()||pushPub()) return; try{ const r=await pushFetch({action:"key"}); if(r.ok){ const j=await r.json(); if(j.publicKey){ localStorage.setItem(PUSH_PUB_KEY,j.publicKey); renderPreserve(); } } else { PUSH.setup=r.status; renderPreserve(); } }catch(e){ PUSH.setup="offline"; } }
+function pushEnable(){ const pub=pushPub(); if(!pub){ toast("Still checking the Supabase setup. Try again in a moment."); pushPrefetch(); return; }
+  Notification.requestPermission().then(async perm=>{ if(perm!=="granted"){ toast("Notifications are off. Turn them on in iPhone Settings, Notifications, Gym Tracker."); renderPreserve(); return; }
+    const reg=await navigator.serviceWorker.ready; let sub=await reg.pushManager.getSubscription();
+    if(sub&&(PUSH.gone||localStorage.getItem("gym_push_subkey")!==pub)){ await sub.unsubscribe().catch(()=>{}); sub=null; }   /* a dead address is never reused */
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64uBytes(pub)});
+    localStorage.setItem(PUSH_SUB_KEY,JSON.stringify(sub.toJSON())); localStorage.setItem("gym_push_subkey",pub); PUSH.gone=false; PUSH.err=null; renderPreserve(); toast("Rest alert is on. Try the test.");
+  }).catch(e=>{ toast("Could not turn on the rest alert: "+((e&&e.message)||e)); }); }
+async function pushDisable(){ pushCancel(); try{ const reg=await navigator.serviceWorker.ready; const s=await reg.pushManager.getSubscription(); if(s) await s.unsubscribe(); }catch(e){} try{ localStorage.removeItem(PUSH_SUB_KEY); localStorage.removeItem("gym_push_subkey"); }catch(e){} renderPreserve(); toast("Rest alert is off"); }
+function pushTest(){ if(!pushOn()) return; pushSchedule(Date.now()+10000); toast("Lock your phone now. The alert comes in about 10 seconds."); }
+/* the function marks the job "gone" when iOS no longer accepts this phone's push address (e.g. it was renewed) */
+function pushCheckGone(){ if(!pushOn()||PUSH.checked) return; PUSH.checked=true; sbFetch(`/rest/v1/push_jobs?user_id=eq.${sb().uid}&select=status`).then(r=>r.ok?r.json():[]).then(a=>{ if(a[0]&&a[0].status==="gone"){ sbFetch(`/rest/v1/push_jobs?user_id=eq.${sb().uid}`,{method:"DELETE"}).catch(()=>{}); pushGone(); } }).catch(()=>{}); }
+function pushCard(){ setTimeout(pushCheckGone,0);
+  const why = !sbSignedIn() ? "Sign in to cloud sync first (above)." : !pushCapable() ? "Open the app from its Home Screen icon to use this (iPhone with iOS 16.4 or newer)." : "";
+  const intro = `<div class="muted small" style="margin-bottom:10px">When your phone is locked or you are in another app, it buzzes with "Rest over" at the end of each rest. While you are looking at the app it beeps as before.</div>${PUSH.gone?`<div class="note amber" style="margin-bottom:10px">The alert stopped working on this phone (iOS renewed its address). Turn it on again below.</div>`:""}`;
+  if (why) return `<div class="card">${intro}<div class="note">${esc(why)}</div></div>`;
+  if (pushOn()) return `<div class="card">${intro}<div class="row between" style="gap:10px"><b style="color:var(--teal)">On for this phone</b><div class="row" style="gap:8px"><button class="btn sm" onclick="pushTest()">Test</button><button class="btn sm ghost" onclick="pushDisable()">Turn off</button></div></div>${PUSH.err?`<div class="note amber" style="margin-top:10px">The last alert could not be set (error ${esc(PUSH.err)}). Check the Supabase setup.</div>`:""}</div>`;
+  if (!pushPub()) { setTimeout(pushPrefetch, 0);
+    return `<div class="card">${intro}${PUSH.setup&&PUSH.setup!=="offline"?`<div class="note amber">The Supabase part is not set up yet (error ${esc(PUSH.setup)}). Follow the guide in the <b>supabase</b> folder next to the app (SETUP.md), then come back here.</div>`:`<div class="muted small">${PUSH.setup==="offline"?"No connection right now.":"Checking the setup…"}</div>`}</div>`; }
+  return `<div class="card">${intro}${Notification.permission==="denied"?`<div class="note amber" style="margin-bottom:10px">Notifications are blocked for this app. Turn them on in iPhone Settings, Notifications, Gym Tracker, then tap below.</div>`:""}<button class="btn primary block" onclick="pushEnable()">Turn on rest alert</button></div>`;
+}
 /* Tap the time on the pill to restart the rest at a different length. */
 function restSheet(){ modal(`<h2>Rest time</h2><p class="small" style="margin:6px 0 14px">Restart the rest at a different length. Your defaults are ${S.settings.rest} s, and ${S.settings.restCompound} s for big lifts (Profile, Settings).</p>
   <div class="grid3">${[45,60,90,120,150,180].map(n=>`<button class="btn" onclick="sheetBack();openTimer(${n})">${n} s</button>`).join("")}</div>
@@ -2819,9 +3005,12 @@ function vProfile(){
   const st=S.settings; const ms=[...S.measurements].reverse();
   return `<h1 style="margin-bottom:12px">Profile</h1>
   <div class="card"><div class="row between" style="align-items:flex-start"><div style="min-width:0"><h2>${esc(profile().name)}</h2><div class="muted">${esc([profile().age, (profile().sex||"").toLowerCase(), profile().height?profile().height+" cm":"", "about "+Math.round(bodyWeight())+" kg", (profile().diet||"").toLowerCase()].filter(Boolean).join(", "))}. ${trainingDays()} training days a week.</div></div><button class="btn sm" onclick="profileSheet()">Edit</button></div>
-  <p class="small" style="margin-top:10px">Goal: ${esc(profile().goal)} Progress is measured in weights lifted, reps and tape measurements, not in a promised size by a date.</p></div>
+  <p class="small" style="margin-top:10px">Goal: ${esc(profile().goal)} Progress is measured in weights lifted, reps and tape measurements, not in a promised size by a date.</p>
+  <div class="row between" style="margin-top:10px;gap:10px"><div><div class="muted small">Food goal for the coach</div><b>${goalType()?GOALS[goalType()]:"Not set"}</b></div><button class="btn sm" onclick="goalSheet()">${goalType()?"Change":"Set goal"}</button></div></div>
   <div class="sec" id="cloud"><h2>Cloud sync (Supabase)</h2></div>
   ${cloudCard()}
+  <div class="sec"><h2>Rest alert on the lock screen</h2></div>
+  ${pushCard()}
   <div class="sec"><h2>Body measurements</h2></div>
   <div class="card"><div class="grid2 stackable"><div class="field"><label>Date</label><input type="date" id="mDate" value="${today()}"></div><div class="field"><label>Body weight (kg)</label><input type="number" step="0.1" id="mW" placeholder="69"></div></div>
    <div class="grid2"><div class="field"><label>Arm relaxed (cm)</label><input type="number" step="0.1" id="mAR"></div><div class="field"><label>Arm flexed (cm)</label><input type="number" step="0.1" id="mAF"></div></div>
