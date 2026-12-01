@@ -1315,8 +1315,9 @@ const MEDIA_NOTE = {leverage_iso_row:"The animation shows a generic chest-suppor
 const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]}.gif` : "";
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
-const APP_VERSION = "1.3.0";
-const WHATS_NEW = ["Food in one tap: 150 vegetarian foods (fruits, dal, roti, paneer, snacks, sweets…) with protein and calories. Search or pick a group, tap +.", "Any amount: tap a food's name and say how many: 4 almonds, 2 bowls of dal, 45 g peanuts. Tap a logged food to change it.", "\"Your usual\" foods, \"Same as yesterday\", and \"Save as a meal\" for one-tap breakfasts.", "Calories today, next to protein, with an estimate of what you need for your goal.", "Sleep: the coach now reads your ready-check answers and tells you when poor sleep is holding you back."];
+const APP_VERSION = "1.3.1";
+const WHATS_NEW = ["The rest beep is much louder and clearer. Try it: Profile, Settings, Test beep.", "New option: beep even when the phone is on silent.", "If the app can't beep at the end of a rest, the lock-screen alert still comes as a backup."];
+const WHATS_NEW_130 = ["Food in one tap: 150 vegetarian foods (fruits, dal, roti, paneer, snacks, sweets…) with protein and calories. Search or pick a group, tap +.", "Any amount: tap a food's name and say how many: 4 almonds, 2 bowls of dal, 45 g peanuts. Tap a logged food to change it.", "\"Your usual\" foods, \"Same as yesterday\", and \"Save as a meal\" for one-tap breakfasts.", "Calories today, next to protein, with an estimate of what you need for your goal.", "Sleep: the coach now reads your ready-check answers and tells you when poor sleep is holding you back."];
 const WHATS_NEW_120 = ["Ready check: three taps before your first set. On a rough day the coach makes today lighter.", "Warm-up sets are shown for your first big lift.", "Weekly check-in on Sunday: two questions and a summary to send your trainer on WhatsApp.", "Cardio: log speed, incline and distance; the coach builds your time, then incline or speed.", "Pick your goal (Profile): the coach reads your weigh-ins and tells you when to eat a bit more or less.", "Rest alert on the lock screen (Profile, after a one-time Supabase setup).", "No more zooming when you tap twice quickly. Two-finger pinch still zooms."];
 const WHATS_NEW_110 = ["The coach moves you up faster: one more rep on every set when the last session went well.", "Stuck on an exercise for weeks? The coach now suggests a swap, shown as \"Swap suggested\" in that day.", "Workout time is accurate, and a workout left open offers to finish at your last set.", "Tap \"Last time\" during a workout to see every past session of that exercise.", "Setup notes: save your seat, pin or grip for each exercise.", "Dumbbell − / + jump straight to the next dumbbell.", "Change the order of your days: Workout, then Reorder days."];
 function seenVersion(){ try{ return localStorage.getItem("gym_seen_version"); }catch(e){ return APP_VERSION; } }
@@ -2760,7 +2761,7 @@ function addTimer(s){ unlockAudio(); if(T.paused) T.left=Math.max(5,T.left+s); e
 /* Counts against the clock, so the time stays right even if the phone locks or you switch apps. */
 function tick(){ if(T.paused) return; const left=Math.ceil((T.end-Date.now())/1000); T.left=Math.max(0,left); drawTimer();
   /* you are looking at the screen as the rest ends: the app beeps itself, so the lock-screen alert is called off */
-  if(PUSH.nonce && left<=3 && document.visibilityState==="visible") pushCancel();
+  if(PUSH.nonce && left<=3 && document.visibilityState==="visible" && AC && AC.state==="running") pushCancel();   /* only when the app can actually beep; otherwise the lock-screen alert stays as the backup */
   if(left<=0) PUSH.nonce=null;
   if(left<=0){ clearInterval(T.iv); T.iv=null; clearT(); if(!timerOrphaned()){ beep(); goFlash(); if(navigator.vibrate) navigator.vibrate([200,100,200]); } clearTimeout(T.hide); T.hide=setTimeout(stopTimer,4000); } }
 /* If iOS reloaded the app while it was in the background, bring a running rest timer back. */
@@ -2841,8 +2842,18 @@ function drawTimer(){ const el=document.getElementById("restbar"); if(!el) retur
   el.querySelector(".rbarc").style.strokeDashoffset = 106.8*(1-(T.total?Math.min(1,T.left/T.total):0)); }
 /* iPhone only plays sound from an audio context that was started by a tap. It is (re)started on every timer tap,
    and also after a phone call or Siri leaves it "interrupted". */
-let AC=null; function unlockAudio(){ try{ if(!AC||AC.state==="closed") AC=new (window.AudioContext||window.webkitAudioContext)(); if(AC.state!=="running"){ const p=AC.resume(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){} }
-function beep(){ try{ unlockAudio(); const c=AC; [0,0.4].forEach(t=>{ const o=c.createOscillator(), g=c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value=880; g.gain.value=0.15; o.start(c.currentTime+t); o.stop(c.currentTime+t+0.28); }); }catch(e){} }
+let AC=null; function unlockAudio(){ try{ if(!AC||AC.state==="closed"){ audioMode(); AC=new (window.AudioContext||window.webkitAudioContext)(); } if(AC.state!=="running"){ const p=AC.resume(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){} }
+/* Rest-over beep: beep-beep-beeep, loud and clear on a phone speaker. A bright tone (1 kHz plus a quieter 2 kHz overtone)
+   carries much better than a soft sine; a short fade in and out avoids clicks, and a compressor keeps it from distorting.
+   Its volume follows the phone's media volume (the side buttons while the app is open). */
+function beep(){ try{ unlockAudio(); const c=AC, t0=c.currentTime+0.02;
+  const comp=c.createDynamicsCompressor(); comp.threshold.value=-10; comp.ratio.value=8; comp.connect(c.destination);
+  [[0,0.18],[0.28,0.18],[0.56,0.5]].forEach(([t,d])=>{ [[1000,"triangle",0.9],[2000,"sine",0.25]].forEach(([f,type,v])=>{ const o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.value=f; o.connect(g); g.connect(comp);
+    const s=t0+t; g.gain.setValueAtTime(0,s); g.gain.linearRampToValueAtTime(v,s+0.012); g.gain.setValueAtTime(v,s+d-0.03); g.gain.linearRampToValueAtTime(0,s+d); o.start(s); o.stop(s+d+0.02); }); }); }catch(e){} }
+/* iPhone mutes web sounds in silent mode. "Beep in silent mode" asks iOS to play it anyway; the catch is that iOS then
+   pauses music from other apps while the app is making sound, so it is off unless you turn it on. */
+function audioMode(){ try{ if(navigator.audioSession) navigator.audioSession.type = S.settings.beepSilent ? "playback" : "auto"; }catch(e){} }
+function testBeep(){ audioMode(); unlockAudio(); setTimeout(beep, 60); }
 
 /* ===================== EXERCISE LIBRARY ===================== */
 let exFilter="All", exQuery="", exShow=40;
@@ -3163,6 +3174,8 @@ function vProfile(){
    <div class="field"><label>Next workout in the rotation</label><div class="seg">${PROGRAM.map(dd=>`<button onclick="S.settings.nextDay=${dd.id};save();render();toast('Next up: Day ${dd.id}')" class="${nextDayId()===dd.id?'on':''}">Day ${dd.id} ${esc(dd.short||"")}</button>`).join("")}</div><div class="muted small" style="margin-top:6px">Training days cycle Day ${PROGRAM.map(x=>x.id).join(", ")} in order. When you press Start you still choose; this is only the suggestion.</div></div>
    <div class="field"><label>Weekly schedule</label><div class="stack">${[1,2,3,4,5,6,0].map(d=>`<div class="row between"><span>${DAYNAMES[d]}</span><select style="width:170px" onchange="S.settings.schedule[${d}]=(this.value==='walk'||this.value==='train')?this.value:Number(this.value);save();toast('Schedule updated')">${[[0,"Rest"],["walk","Rest / light walk"],["train","Train (next day in rotation)"],...PROGRAM.map(dd=>[dd.id,`Always Day ${dd.id}: ${esc(dd.short||dd.name)}`])].map(([v,l])=>`<option value="${v}" ${String(st.schedule[d])===String(v)?"selected":""}>${l}</option>`).join("")}</select></div>`).join("")}</div></div>
    <div class="field"><label>Appearance</label><div class="seg">${[["dark","Dark"],["light","Light"],["auto","Match device"]].map(([v,l])=>`<button onclick="setTheme('${v}')" class="${(st.theme||'light')===v?'on':''}">${l}</button>`).join("")}</div></div>
+   <div class="field"><label>Rest beep</label><div class="row between" style="gap:10px"><span class="small">Plays when a rest ends while the app is open. Its volume is the phone's media volume (side buttons while the app is open).</span><button class="btn sm" onclick="testBeep()">Test beep</button></div>
+   <div class="row between" style="gap:10px;margin-top:8px"><span class="small">Beep even in silent mode<br><span class="muted">iPhone then pauses your music while you train.</span></span><button class="btn sm ${st.beepSilent?"good":""}" onclick="S.settings.beepSilent=!S.settings.beepSilent;save();audioMode();render()">${st.beepSilent?"On":"Off"}</button></div></div>
    <div class="field"><label>Screen during workouts</label><div class="row between"><span class="small">Keep the screen on while a workout is in progress, so the rest timer beeps and flashes on time</span><button class="btn sm ${st.keepAwake!==false?"good":""}" onclick="S.settings.keepAwake=(S.settings.keepAwake===false);save();render()">${st.keepAwake!==false?"On":"Off"}</button></div></div>
    <div class="field"><label>Dumbbell steps at your gym</label><select id="sDbStep" onchange="S.settings.dbStep=Number(this.value)||0;save();toast('Saved')">${[[0,`Auto (now ${dbStep()} kg)`],[1,"1 kg"],[2,"2 kg"],[2.5,"2.5 kg"]].map(([v,l])=>`<option value="${v}" ${Number(st.dbStep||0)===v?"selected":""}>${l}</option>`).join("")}</select><div class="muted small" style="margin-top:4px">The coach uses this to suggest the next dumbbell.</div></div>
    <button class="btn primary block" onclick="saveSettings()">Save settings</button></div>
