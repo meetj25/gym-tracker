@@ -1321,8 +1321,9 @@ const MEDIA_NOTE = {leverage_iso_row:"The animation shows a generic chest-suppor
 const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]}.gif` : "";
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
-const APP_VERSION = "1.4.0";
-const WHATS_NEW = ["Level up: when you've outgrown an exercise, the coach suggests the next, harder one before your first set. Swap, Not today, or Keep: you decide.", "Weight first: as long as you can go heavier, the coach says add weight.", "Assisted Pull-Up (machine): log the help; less help = progress. Your chin-ups on 25 and 30 Nov were changed to 35 kg assisted, and Day 1 now lists it."];
+const APP_VERSION = "1.4.1";
+const WHATS_NEW = ["Rest alert fixed: it now always comes at the end of a rest, also when the screen is on or the phone is in your pocket, and also for long rests (2 minutes and more). While you look at the screen you hear both the beep and the alert."];
+const WHATS_NEW_140 = ["Level up: when you've outgrown an exercise, the coach suggests the next, harder one before your first set. Swap, Not today, or Keep: you decide.", "Weight first: as long as you can go heavier, the coach says add weight.", "Assisted Pull-Up (machine): log the help; less help = progress. Your chin-ups on 25 and 30 Nov were changed to 35 kg assisted, and Day 1 now lists it."];
 const WHATS_NEW_131 = ["The rest beep is much louder and clearer. Try it: Profile, Settings, Test beep.", "New option: beep even when the phone is on silent.", "If the app can't beep at the end of a rest, the lock-screen alert still comes as a backup."];
 const WHATS_NEW_130 = ["Food in one tap: 150 vegetarian foods (fruits, dal, roti, paneer, snacks, sweets…) with protein and calories. Search or pick a group, tap +.", "Any amount: tap a food's name and say how many: 4 almonds, 2 bowls of dal, 45 g peanuts. Tap a logged food to change it.", "\"Your usual\" foods, \"Same as yesterday\", and \"Save as a meal\" for one-tap breakfasts.", "Calories today, next to protein, with an estimate of what you need for your goal.", "Sleep: the coach now reads your ready-check answers and tells you when poor sleep is holding you back."];
 const WHATS_NEW_120 = ["Ready check: three taps before your first set. On a rough day the coach makes today lighter.", "Warm-up sets are shown for your first big lift.", "Weekly check-in on Sunday: two questions and a summary to send your trainer on WhatsApp.", "Cardio: log speed, incline and distance; the coach builds your time, then incline or speed.", "Pick your goal (Profile): the coach reads your weigh-ins and tells you when to eat a bit more or less.", "Rest alert on the lock screen (Profile, after a one-time Supabase setup).", "No more zooming when you tap twice quickly. Two-finger pinch still zooms."];
@@ -2856,8 +2857,9 @@ function toggleTimer(){ unlockAudio(); if(T.paused){ T.paused=false; T.end=Date.
 function addTimer(s){ unlockAudio(); if(T.paused) T.left=Math.max(5,T.left+s); else { T.end=Math.max(Date.now()+5000,T.end+s*1000); pushSchedule(T.end); } T.total=Math.max(1,T.total+s); saveT(); if(T.paused) drawTimer(); else tick(); }
 /* Counts against the clock, so the time stays right even if the phone locks or you switch apps. */
 function tick(){ if(T.paused) return; const left=Math.ceil((T.end-Date.now())/1000); T.left=Math.max(0,left); drawTimer();
-  /* you are looking at the screen as the rest ends: the app beeps itself, so the lock-screen alert is called off */
-  if(PUSH.nonce && left<=3 && document.visibilityState==="visible" && AC && AC.state==="running") pushCancel();   /* only when the app can actually beep; otherwise the lock-screen alert stays as the backup */
+  /* The lock-screen alert is always delivered at the end of a rest, even with the app open: during a workout the screen
+     stays on, so "open" often means "in your pocket", and the app's own beep is muted in silent mode. It is only called
+     off when you skip, pause or restart the rest. */
   if(left<=0) PUSH.nonce=null;
   if(left<=0){ clearInterval(T.iv); T.iv=null; clearT(); if(!timerOrphaned()){ beep(); goFlash(); if(navigator.vibrate) navigator.vibrate([200,100,200]); } clearTimeout(T.hide); T.hide=setTimeout(stopTimer,4000); } }
 /* If iOS reloaded the app while it was in the background, bring a running rest timer back. */
@@ -2880,7 +2882,7 @@ async function pushFetch(body, retry=true){
   const r=await fetch(pushUrl(),{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:sb().key,...(sb().access?{Authorization:"Bearer "+sb().access}:{})},body:JSON.stringify(body)});
   if(r.status===401&&retry&&sb().refresh&&await sbRefresh()) return pushFetch(body,false); return r; }
 async function pushSchedule(endMs){ if(!pushOn()||!(endMs>Date.now()+4000)) return; const nonce=Math.random().toString(36).slice(2,12); PUSH.nonce=nonce; saveT();
-  try{ if((sb().expires||0) < Date.now()+120000) await sbRefresh();   /* a fresh sign-in token for the function */
+  try{ if((sb().expires||0) < endMs+10*60000) await sbRefresh();   /* the token must stay valid for the whole rest: the function hands the wait on with it */
     if(PUSH.nonce!==nonce) return; const r=await pushFetch({action:"schedule", sub:pushSub(), fireAt:endMs, nonce});
     if(r.status===410){ pushGone(); return; } if(PUSH.nonce===nonce) PUSH.err=r.ok?null:r.status; }catch(e){} }
 /* only this rest's alert is called off (by its id), so a late cancel never removes the next rest's alert */
