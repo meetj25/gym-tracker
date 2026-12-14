@@ -947,6 +947,10 @@ body.in-workout .recpop{top:calc(env(safe-area-inset-top) + 92px)}
 .cuestrip .cue{background:rgba(255,255,255,.7);border-radius:999px;padding:4px 10px;font-weight:650;font-size:14px;white-space:nowrap}
 [data-theme=dark] .cuestrip .cue{background:rgba(255,255,255,.08)}
 .cuestrip .cuemore{font-size:22px;line-height:1;opacity:.7;flex:none}
+/* 1.6.1 time left, under the progress bar on the workout screen */
+.eta{display:flex;justify-content:space-between;gap:10px;margin:-10px 0 14px;font-variant-numeric:tabular-nums}
+.eta:empty{display:none}
+.eta b{font-weight:700;color:inherit}
 </style>
 </head>
 <body>
@@ -1442,8 +1446,9 @@ const MEDIA_NOTE = {leverage_iso_row:"The animation shows a generic chest-suppor
 const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]}.gif` : "";
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
-const APP_VERSION = "1.6.0";
-const WHATS_NEW = ["Form guide for every exercise in your routine: how to set up, the steps, where you should feel it, the 3 most common mistakes and how to fix them, and breathing.", "Form cues on the workout screen: 2 or 3 short reminders for the exercise you're doing. Tap them for the full guide.", "New animations for Elevated Cable Rows, Plank, Bicycling and 5 of the stretches, and a demo video for every exercise that had none.", "Muscles fixed: Assisted Pull-Up now shows its muscles, and Face Pull, Lunges and others show the right main and support muscles.", "Stretches no longer count as training sets in the muscle heat map or as records."];
+const APP_VERSION = "1.6.1";
+const WHATS_NEW = ["Time left: the workout screen shows about how long the rest of your workout takes and when you'll be done. It uses your own pace (how long each set and rest really takes you), counts down while you rest, and follows today's pace.", "The Workout tab shows how long each day usually takes you.", "Fixed: the muscle sheet no longer counts cardio as \"last trained\", and the \"ask your trainer\" line under Alternative appears only once."];
+const WHATS_NEW_160 = ["Form guide for every exercise in your routine: how to set up, the steps, where you should feel it, the 3 most common mistakes and how to fix them, and breathing.", "Form cues on the workout screen: 2 or 3 short reminders for the exercise you're doing. Tap them for the full guide.", "New animations for Elevated Cable Rows, Plank, Bicycling and 5 of the stretches, and a demo video for every exercise that had none.", "Muscles fixed: Assisted Pull-Up now shows its muscles, and Face Pull, Lunges and others show the right main and support muscles.", "Stretches no longer count as training sets in the muscle heat map or as records."];
 const WHATS_NEW_151 = ["Ask coach has a cleaner chat: full screen, the text box stays above the keyboard, a round send button, the time under each answer, and example questions to start with."];
 const WHATS_NEW_150 = ["Ask coach: a chat on Home that knows your whole plan, last 4 weeks, food and body data. Ask anything about training, food or recovery.", "Trophy room (Progress): 22 badges, your best set for every exercise, and your estimated max for dumbbell lifts.", "New record! A set that beats all your earlier ones gets a celebration right away.", "Real body figure: each exercise shows its main muscles (dark) and support muscles (light).", "Muscles trained (Progress): a heat map of the last 7 days or 4 weeks. Tap a muscle to see which exercises worked it.", "Data saver: sync only downloads your data when something changed."];
 const WHATS_NEW_141 = ["Rest alert fixed: it now always comes at the end of a rest, also when the screen is on or the phone is in your pocket, and also for long rests (2 minutes and more). While you look at the screen you hear both the beep and the alert."];
@@ -2777,7 +2782,7 @@ function vWorkout(){
   if(!S.active) return `<h1 style="margin-bottom:6px">Workout</h1>
    ${S.settings.program==="improved"?`<div class="seg" style="margin-bottom:12px">${Object.values(PROGRAMS).map(pr=>`<button class="${S.settings.program===pr.key?"on":""}" onclick="setProgram('${pr.key}')">${esc(pr.name)}</button>`).join("")}</div>`:""}
    <p style="margin-bottom:16px">Your ${PROGRAM.length} training days. Each session you choose a day; the app suggests the next in the rotation and the coach sets your targets. Tap ✎ to rename a day.</p>
-   ${PROGRAM.map(day=>`<div class="card" ${day.id===nextDayId()?'style="border-color:var(--amber)"':''}><div class="row between"><div><div class="muted">Day ${day.id}${day.id===nextDayId()?' <span class="chip amber" style="margin-left:6px">Up next</span>':''}</div><h2 style="cursor:pointer" onclick="editDaySheet(${day.id})">${esc(day.name)} <span class="muted" style="font-size:15px">✎</span></h2><div class="muted" style="margin-top:4px">${dayExercises(day).length} exercises${dayMins(day)}</div>${(n=>n?`<button class="chip amber" style="margin-top:8px" onclick="dayView(${day.id})">${n} swap${n===1?"":"s"} suggested ›</button>`:"")(dayExercises(day).filter(x=>(coachEx(x)||{}).swap).length)}</div>${day.short?`<span class="chip amber">${esc(day.short)}</span>`:""}</div>
+   ${PROGRAM.map(day=>`<div class="card" ${day.id===nextDayId()?'style="border-color:var(--amber)"':''}><div class="row between"><div><div class="muted">Day ${day.id}${day.id===nextDayId()?' <span class="chip amber" style="margin-left:6px">Up next</span>':''}</div><h2 style="cursor:pointer" onclick="editDaySheet(${day.id})">${esc(day.name)} <span class="muted" style="font-size:15px">✎</span></h2><div class="muted" style="margin-top:4px">${dayExercises(day).length} exercises${dayMins(day)}${etaDayTxt(day)}</div>${(n=>n?`<button class="chip amber" style="margin-top:8px" onclick="dayView(${day.id})">${n} swap${n===1?"":"s"} suggested ›</button>`:"")(dayExercises(day).filter(x=>(coachEx(x)||{}).swap).length)}</div>${day.short?`<span class="chip amber">${esc(day.short)}</span>`:""}</div>
    ${day.why?`<p class="small" style="margin:12px 0">${esc(day.why)}</p>`:'<div style="height:12px"></div>'}
    
    <div class="grid2"><button class="btn" onclick="dayView(${day.id})">View / edit</button><button class="btn primary" onclick="startWorkout(${day.id})">Start</button></div></div>`).join("")}
@@ -2813,7 +2818,7 @@ function vWorkout(){
     : e.timed ? `<div><label>Seconds held</label>${step("r",defR,-5,5,'type="number" min="0" inputmode="numeric"')}</div>`
     : `<div><label>Reps (target ${tgt})</label>${step("r",defR,-1,1,'type="number" min="0" inputmode="numeric"')}${quick.length>1?`<div class="quickreps">${quick.map(n=>`<button type="button" class="btn sm ghost" onclick="setVal('r',${n})">${n}</button>`).join("")}</div>`:""}</div>`;
   return `${staleActive()?`<div class="note amber" style="margin-bottom:10px">This workout has been open since ${fmtDate(new Date(lastActivity(A)).toISOString())}. Carry on, or <a href="#" onclick="finishStale();return false"><b>finish and save it</b></a> for that day.</div>`:""}${A.editId?`<div class="note amber" style="margin-bottom:10px">Editing the saved workout from ${fmtDate(A.backdate+"T12:00:00")}. Saving will replace it.</div>`:A.backdate?`<div class="note amber" style="margin-bottom:10px">Logging a past workout for ${fmtDate(A.backdate+"T12:00:00")}.</div>`:""}<div class="row between" style="margin-bottom:6px"><span class="muted">Day ${day.id}: ${esc(day.short)}</span><span class="muted">Exercise ${A.i+1} of ${list.length}</span></div>
-  <div class="progress" style="margin-bottom:16px"><i style="width:${doneSets/totalSets*100}%"></i></div>
+  <div class="progress" style="margin-bottom:16px"><i style="width:${doneSets/totalSets*100}%"></i></div><div class="eta muted" id="eta">${etaHtml()}</div>
   <h1 style="font-size:26px">${esc(exName(id))}</h1>
   <div class="row wrap" style="margin:8px 0 12px"><span class="chip teal">${e.muscle}</span>${secLabel(id)?`<span class="chip">${esc(secLabel(id))}</span>`:""}<span class="chip">${isCardio(e.id)?`${Math.round(e.repMin/60)} to ${Math.round(e.repMax/60)} min`:`${(coachEx(e.id)||{}).sets||e.sets} x ${e.repMin}${e.repMax!==e.repMin?" to "+e.repMax:""} ${e.timed?"s":"reps"}`}</span>${e.optional?'<span class="chip amber">Optional</span>':""}${e.likely?'<span class="chip amber">Likely · confirm with trainer</span>':""}</div>
   ${cueStrip(id)}${setupRow(id)}${visBlock(e)}
@@ -2973,13 +2978,13 @@ const TKEY="gym_rest_timer"; // this device only, never synced to the cloud
 function saveT(){ try{ localStorage.setItem(TKEY,JSON.stringify({end:T.end,left:T.left,total:T.total,paused:T.paused,owner:T.owner,pn:(typeof PUSH!=="undefined"&&PUSH.nonce)||null})); }catch(e){} }
 function clearT(){ try{ localStorage.removeItem(TKEY); }catch(e){} }
 function timerOrphaned(){ return T.owner!=null && (!S.active || S.active.start!==T.owner); }
-function openTimer(sec){ unlockAudio(); clearTimeout(T.hide); document.querySelector(".goflash")?.remove(); T.total=sec; T.left=sec; T.paused=false; T.end=Date.now()+sec*1000; T.owner=S.active?S.active.start:null; T.needTap=false; saveT(); startTimer(); pushSchedule(T.end); }
+function openTimer(sec){ unlockAudio(); clearTimeout(T.hide); document.querySelector(".goflash")?.remove(); T.total=sec; T.left=sec; T.paused=false; T.end=Date.now()+sec*1000; T.owner=S.active?S.active.start:null; T.needTap=false; saveT(); startTimer(); pushSchedule(T.end); etaRefresh(); }
 function startTimer(){ clearInterval(T.iv); T.iv=setInterval(tick,250); tick(); }
 /* Outside a workout the page makes room for the pill; keep what is under your finger in the same place when that space changes. */
 function setRestPad(on){ const b=document.body; if(b.classList.contains("has-rest")===on) return; const a=document.getElementById("app"); const p0=parseFloat(getComputedStyle(a).paddingTop)||0; b.classList.toggle("has-rest",on); const d=(parseFloat(getComputedStyle(a).paddingTop)||0)-p0; if(d&&window.scrollY>0) window.scrollBy(0,d); }
-function stopTimer(){ pushCancel(); clearInterval(T.iv); T.iv=null; clearTimeout(T.hide); T.left=0; T.paused=false; T.owner=null; clearT(); setRestPad(false); const el=document.getElementById("restbar"); if(el){ el.innerHTML=""; delete el.dataset.mode; } }
-function toggleTimer(){ unlockAudio(); if(T.paused){ T.paused=false; T.end=Date.now()+T.left*1000; startTimer(); pushSchedule(T.end); } else { T.left=Math.max(0,Math.ceil((T.end-Date.now())/1000)); T.paused=true; clearInterval(T.iv); T.iv=null; drawTimer(); pushCancel(); } saveT(); }
-function addTimer(s){ unlockAudio(); if(T.paused) T.left=Math.max(5,T.left+s); else { T.end=Math.max(Date.now()+5000,T.end+s*1000); pushSchedule(T.end); } T.total=Math.max(1,T.total+s); saveT(); if(T.paused) drawTimer(); else tick(); }
+function stopTimer(){ pushCancel(); clearInterval(T.iv); T.iv=null; clearTimeout(T.hide); T.left=0; T.paused=false; T.owner=null; clearT(); setRestPad(false); const el=document.getElementById("restbar"); if(el){ el.innerHTML=""; delete el.dataset.mode; } etaRefresh(); }
+function toggleTimer(){ unlockAudio(); if(T.paused){ T.paused=false; T.end=Date.now()+T.left*1000; startTimer(); pushSchedule(T.end); } else { T.left=Math.max(0,Math.ceil((T.end-Date.now())/1000)); T.paused=true; clearInterval(T.iv); T.iv=null; drawTimer(); pushCancel(); } saveT(); etaRefresh(); }
+function addTimer(s){ unlockAudio(); if(T.paused) T.left=Math.max(5,T.left+s); else { T.end=Math.max(Date.now()+5000,T.end+s*1000); pushSchedule(T.end); } T.total=Math.max(1,T.total+s); saveT(); if(T.paused) drawTimer(); else tick(); etaRefresh(); }
 /* Counts against the clock, so the time stays right even if the phone locks or you switch apps. */
 function tick(){ if(T.paused) return; const left=Math.ceil((T.end-Date.now())/1000); T.left=Math.max(0,left); drawTimer();
   /* The lock-screen alert is always delivered at the end of a rest, even with the app open: during a workout the screen
@@ -3101,7 +3106,7 @@ function exDetail(id,fromDay){ const e=EX[id]; if(!e) return; sheetKey("ex"+id,(
 
   <div class="row wrap" style="margin-bottom:10px">${PROGRAM.filter(d=>dayExercises(d).includes(id)).map(d=>`<span class="chip teal">In Day ${d.id}</span>`).join("")||'<span class="chip">Not in your routine</span>'}</div>
   ${setupRow(id)}<button class="btn block sm" style="margin-bottom:12px" onclick="exTrendSheet('${id}')">Your sessions and progress chart</button>
-  <h3>Equipment</h3><p class="small">${esc(e.equipment)}</p><p class="small muted" style="margin:4px 0 12px">Alternative: ${esc(e.alt)}${isStretch(id)||(FORM_DATA.ex[id]&&FORM_DATA.ex[id].alt)?"":" If your gym does not have this exact machine, ask your trainer for a similar one."}</p>
+  <h3>Equipment</h3><p class="small">${esc(e.equipment)}</p><p class="small muted" style="margin:4px 0 12px">Alternative: ${esc(e.alt)}${isStretch(id)||(FORM_DATA.ex[id]&&FORM_DATA.ex[id].alt)||/If your gym does not have this exact/i.test(e.alt)?"":" If your gym does not have this exact machine, ask your trainer for a similar one."}</p>
   ${FORM[id]?`<div style="margin-bottom:12px">${formGuideHtml(id)}</div>${formTips(e)}`:`  <h3>How to perform</h3><ol class="plain" style="margin-bottom:12px">${e.instructions.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
   ${PHOTOS[id]&&PHOTOS[id].steps.length&&!e.catalogue?`<details><summary>Detailed step-by-step</summary><div class="body"><ol class="plain small">${PHOTOS[id].steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol></div></details>`:""}
   ${e.mistakes.length?`<h3>Common mistakes</h3><ul class="plain" style="margin-bottom:12px">${e.mistakes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
@@ -3702,7 +3707,7 @@ function heatCard(){ const L = muscleLoad(heatDays), full = heatFull(heatDays); 
   <div class="heatwrap">${bodySvg(k => (L.sets[k] || 0) / full, { tap: "muscleSheet", label: "Muscles trained " + span })}</div>
   <div class="heatkey"><span>Less</span><i></i><span>More</span></div>
   <div class="muted small">${!S.history.length ? "Finish a workout and the muscles you trained light up here." : zero.length ? `Not trained ${span}: ${zero.map(k => MUSCLES[k]).join(", ")}.` : "Every muscle group got work. Nice balance."} Tap a muscle for details.</div></div>`; }
-const mainOf = id => isStretch(id) ? [] : ((MUSCLE_WORK[id] || [[]])[0] || []);
+const mainOf = id => isStretch(id) || isCardio(id) ? [] : ((MUSCLE_WORK[id] || [[]])[0] || []);
 function muscleSheet(k){ if (!MUSCLES[k]) return; sheetKey("musc" + k, () => muscleSheet(k)); const L = muscleLoad(heatDays), n = Math.round((L.sets[k] || 0) * 10) / 10;
   const rows = Object.entries(L.by[k] || {}).sort((a, b) => (b[1].main - a[1].main) || (b[1].n - a[1].n));
   let last = null; for (let i = S.history.length - 1; i >= 0 && !last; i--) if (S.history[i].sets.some(s => mainOf(s.ex).includes(k))) last = S.history[i];
@@ -3929,6 +3934,70 @@ function formSheet(id){ const e = EX[id]; if (!e || !FORM[id]) return; sheetKey(
   modal(`<h2>${esc(exName(id))}</h2><div class="muted small" style="margin:4px 0 12px">How to do it right</div>
   <div class="row wrap" style="margin-bottom:12px">${muscleLegend(id)}</div>${formGuideHtml(id)}${formTips(e)}
   <button class="btn block sm" style="margin-top:12px" onclick="sheetBack()">Close</button>`); }
+
+/* ===================== TIME LEFT (1.6.1) =====================
+   The workout screen shows about how long the rest of the workout takes, from your own pace: the usual time from one logged
+   set to the next (the set, the rest and logging it) and the time to the first set of the next exercise. It is learned from
+   your last 6 sessions of the same day (per exercise when there are enough of them), and follows today's pace as you go.
+   Cardio and stretches use their planned time. Sets entered together afterwards (under 30 s apart) and long breaks (over
+   15 min) are left out, the same way the workout time leaves them out. Nothing is saved: it is worked out on the screen. */
+const ETA_MIN_GAP = 30, ETA_MAX_GAP = 900;
+const etaRep = id => !!EX[id] && !isCardio(id) && !EX[id].timed;
+/* the gaps (seconds) between logged sets of rep exercises: [{id, g, change}] (change: first set of a new exercise).
+   A gap just before sets that were entered together holds several sets, so it is left out too. */
+function etaGaps(sets){ const ts = realSets(sets).filter(s => s.t && EX[s.ex]).sort((a, b) => a.t - b.t), out = [];
+  for (let i = 1; i < ts.length; i++) { const a = ts[i - 1], b = ts[i]; if (!etaRep(a.ex) || !etaRep(b.ex)) continue;
+    if (ts[i + 1] && (ts[i + 1].t - b.t) / 1000 < ETA_MIN_GAP) continue;
+    const g = (b.t - a.t) / 1000; if (g >= ETA_MIN_GAP && g <= ETA_MAX_GAP) out.push({ id: b.ex, g, change: a.ex !== b.ex }); }
+  return out; }
+const etaMed = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+/* your usual pace before a given time: for the day, else for your recent sessions, else from the rest timer setting */
+function etaPace(dayId, before){
+  const H = S.history.filter(h => h.sets && h.sets.some(s => s.t) && new Date(h.date).getTime() < before);
+  const dg = H.filter(h => h.dayId === dayId).slice(-6).flatMap(h => etaGaps(h.sets)), rg = H.slice(-10).flatMap(h => etaGaps(h.sets));
+  const pick = (a, ch) => a.filter(x => x.change === ch).map(x => x.g);
+  const same = etaMed(pick(dg, false).length >= 4 ? pick(dg, false) : pick(rg, false)) || (Number(S.settings.rest) || 90) + 75;
+  const change = etaMed(pick(dg, true).length >= 3 ? pick(dg, true) : pick(rg, true)) || same + 60;
+  const ex = {}; for (const x of dg) (ex[x.id] = ex[x.id] || { same: [], change: [] })[x.change ? "change" : "same"].push(x.g);
+  return { same, change, ex, known: dg.length + rg.length > 0 };
+}
+/* seconds left for workout A at time now: { sec, sets }, or null when every set is done */
+function etaLeft(A, now = Date.now()){
+  const day = PROGRAM.find(p => p.id === A.dayId); if (!day) return null;
+  const list = dayExercises(day), P = etaPace(A.dayId, A.start);
+  const usual = (id, change) => { const e = P.ex[id]; if (e && change && e.change.length >= 2) return etaMed(e.change); if (e && !change && e.same.length >= 3) return etaMed(e.same); return change ? P.change : P.same; };
+  /* today's pace against your usual one, gently (tested on your past sessions: a slow start often ends fast, so today's
+     pace moves the estimate by at most 20 % slower or 15 % faster, and only a little until many sets are done) */
+  const today = etaGaps(Object.values(A.sets || {}).flat()); let f = 1;
+  if (today.length >= 2) { const r = Math.min(1.2, Math.max(0.85, etaMed(today.map(x => x.g / usual(x.id, x.change))))); f = 1 + (r - 1) * today.length / (today.length + 12); }
+  const sinceLast = Math.max(0, (now - lastActivity(A)) / 1000), started = setTimes(A).length > 0;
+  let sec = 0, sets = 0;
+  for (const id of [...list.slice(A.i), ...list.slice(0, A.i)]) {
+    if (!EX[id] || (A.skipped || []).includes(id)) continue;
+    const e = EX[id], C = coachEx(id) || {}, n = C.sets || e.sets, done = (A.sets[id] || []).length;
+    for (let k = done; k < n; k++) {
+      const hold = (C.reps && Number(C.reps[k])) || (e.repMin + e.repMax) / 2;
+      let c = isCardio(id) ? hold + 60 : e.timed ? hold + (isStretch(id) ? 25 : Number(S.settings.rest) || 90) : usual(id, k === 0 && (started || sets > 0)) * f;   /* the very first set of the workout: a normal set's time */
+      if (!sets) { c = Math.max(Math.min(30, c), c - sinceLast);   /* the next set: part of its time has already gone by */
+        const restLeft = T.paused ? T.left : (T.iv && T.end > now ? (T.end - now) / 1000 : 0);   /* a paused rest still has to happen */
+        if (restLeft > 0) c = Math.max(c, restLeft + 30); }
+      sec += c; sets++;
+    }
+  }
+  return sets ? { sec, sets } : null;
+}
+function etaFmt(sec){ let m = Math.max(1, Math.round(sec / 60)); if (m >= 20) m = Math.round(m / 5) * 5; const h = Math.floor(m / 60), r = m % 60; return h ? `${h} hr${r ? ` ${r} min` : ""}` : `${m} min`; }
+const etaClock = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/* the line under the progress bar on the workout screen (only for a workout you are doing now) */
+function etaHtml(){ const A = S.active; if (!A || A.backdate || A.editId || staleActive()) return "";
+  const r = etaLeft(A); if (!r) return "";
+  return `<span>About <b>${etaFmt(r.sec)}</b> left</span><span>Done by ${etaClock(Date.now() + r.sec * 1000)}</span>`; }
+/* on the day list: how long that day usually takes you (only once there is a session with set times) */
+function etaDayTxt(day){ try { const now = Date.now(), P = etaPace(day.id, now); if (!P.known) return "";
+  const r = etaLeft({ dayId: day.id, start: now, i: 0, sets: {}, skipped: [] }, now); return r ? ` · <span class="nowrap">about ${etaFmt(r.sec)}</span> at your pace` : ""; } catch (e) { return ""; } }
+/* keep the line current while you rest (it counts down between sets) */
+function etaRefresh(){ const el = document.getElementById("eta"); if (el) el.innerHTML = etaHtml(); }
+setInterval(etaRefresh, 20000); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") etaRefresh(); });
 
 function applyTheme(){ const t=S.settings.theme||"light"; const dark = t==="dark" || (t==="auto" && !window.matchMedia?.("(prefers-color-scheme: light)").matches); document.documentElement.dataset.theme = dark?"dark":"light"; document.querySelector('meta[name=theme-color]')?.setAttribute("content", dark?"#0F1115":"#F3F4F6"); }
 function setTheme(t){ S.settings.theme=t; save(); applyTheme(); render(); }
