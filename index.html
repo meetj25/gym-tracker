@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#F3F4F6">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
 <title>Gym Tracker</title>
 <style>
 :root{
@@ -1448,9 +1450,10 @@ const MEDIA_NOTE = {leverage_iso_row:"The animation shows a generic chest-suppor
 const animUrl = id => ANIM[id] ? `https://static.exercisedb.dev/media/${ANIM[id]}.gif` : "";
 /* ===================== STORAGE ===================== */
 const KEY = "gym_tracker_v2"; // fresh start: previous v1 data is left untouched but not loaded
-const APP_VERSION = "1.6.2";
+const APP_VERSION = "1.6.3";
 const WHATS_NEW_161 = ["Time left: the workout screen shows about how long the rest of your workout takes and when you'll be done. It uses your own pace (how long each set and rest really takes you), counts down while you rest, and follows today's pace.", "The Workout tab shows how long each day usually takes you.", "Fixed: the muscle sheet no longer counts cardio as \"last trained\", and the \"ask your trainer\" line under Alternative appears only once."];
-const WHATS_NEW = ["Right-form guides for 15 more exercises: goblet squat, hip thrust, Romanian deadlift, seated leg curl, hip abductor, cable kickback, step-ups, glute bridge, chest press, machine row, close-grip pulldown, incline push-up, dead bug, reverse crunch and treadmill walk.","New animations for hip abductor, cable kickback, step-ups, incline push-up and treadmill walk, and videos for the four that had none.","Leg exercises done one side at a time now say leg, not arm. Left-arm notes no longer show when your weaker side is set to Even.","Fixed: the left and right rep numbers were cut off on the workout screen."];
+const WHATS_NEW_162 = ["Right-form guides for 15 more exercises: goblet squat, hip thrust, Romanian deadlift, seated leg curl, hip abductor, cable kickback, step-ups, glute bridge, chest press, machine row, close-grip pulldown, incline push-up, dead bug, reverse crunch and treadmill walk.","New animations for hip abductor, cable kickback, step-ups, incline push-up and treadmill walk, and videos for the four that had none.","Leg exercises done one side at a time now say leg, not arm. Left-arm notes no longer show when your weaker side is set to Even.","Fixed: the left and right rep numbers were cut off on the workout screen."];
+const WHATS_NEW = ["Android: the app can now be installed and opens full screen, like a normal app. In Chrome tap the menu (three dots), then Add to Home screen, then Install. Delete the old shortcut first.","Gym Tracker has its own app icon. Nothing changes if you already use it from your iPhone Home Screen."];
 const WHATS_NEW_160 = ["Form guide for every exercise in your routine: how to set up, the steps, where you should feel it, the 3 most common mistakes and how to fix them, and breathing.", "Form cues on the workout screen: 2 or 3 short reminders for the exercise you're doing. Tap them for the full guide.", "New animations for Elevated Cable Rows, Plank, Bicycling and 5 of the stretches, and a demo video for every exercise that had none.", "Muscles fixed: Assisted Pull-Up now shows its muscles, and Face Pull, Lunges and others show the right main and support muscles.", "Stretches no longer count as training sets in the muscle heat map or as records."];
 const WHATS_NEW_151 = ["Ask coach has a cleaner chat: full screen, the text box stays above the keyboard, a round send button, the time under each answer, and example questions to start with."];
 const WHATS_NEW_150 = ["Ask coach: a chat on Home that knows your whole plan, last 4 weeks, food and body data. Ask anything about training, food or recovery.", "Trophy room (Progress): 22 badges, your best set for every exercise, and your estimated max for dumbbell lifts.", "New record! A set that beats all your earlier ones gets a celebration right away.", "Real body figure: each exercise shows its main muscles (dark) and support muscles (light).", "Muscles trained (Progress): a heat map of the last 7 days or 4 weeks. Tap a muscle to see which exercises worked it.", "Data saver: sync only downloads your data when something changed."];

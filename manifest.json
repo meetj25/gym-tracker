@@ -1,0 +1,32 @@
+{
+  "id": "/gym-tracker/",
+  "name": "Gym Tracker",
+  "short_name": "Gym Tracker",
+  "description": "Workout, food and progress tracker",
+  "start_url": "/gym-tracker/",
+  "scope": "/gym-tracker/",
+  "display": "standalone",
+  "background_color": "#F3F4F6",
+  "theme_color": "#F3F4F6",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
